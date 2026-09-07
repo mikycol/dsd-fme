@@ -352,11 +352,25 @@ void decode_ip_pdu (dsd_opts * opts, dsd_state * state, uint16_t len, uint8_t * 
     else if (port1 == 4001 && port2 == 4001)
     {
       //sanity check
-      if (len > 33)
-        len -= 33;
+      //if (len > 33)
+      //  len -= 33;
+
+      //fprintf (stderr, "LRRP;");
+      //dmr_lrrp (opts, state, len, src24, dst24, input+28); //len is offset with IP and UDP header lens, 4 CRC, and 1 for the 0D token
+      uint16_t lrrp_len = 0;
+      uint16_t available_len = 0;
+
+      if (udp_len >= 8)
+        lrrp_len = udp_len - 8;
+
+      if (len > 28)
+        available_len = len - 28;
+
+      if (lrrp_len > available_len)
+        lrrp_len = available_len;
 
       fprintf (stderr, "LRRP;");
-      dmr_lrrp (opts, state, len, src24, dst24, input+28); //len is offset with IP and UDP header lens, 4 CRC, and 1 for the 0D token
+      dmr_lrrp (opts, state, lrrp_len, src24, dst24, input + 28);
       state->event_history_s[slot].Event_History_Items[0].color_pair = 4; //Remus, add this line to a decode to change its line color
     }
     else if (port1 == 4004 && port2 == 4004)
@@ -594,7 +608,7 @@ void dmr_lrrp (dsd_opts * opts, dsd_state * state, uint16_t len, uint32_t source
   UNUSED(vel);
 
   //track, direction, degrees
-  uint8_t degrees = 0;
+  uint16_t degrees = 0;
   uint8_t deg_set = 0;
 
   char deg_glyph[4];
@@ -708,16 +722,24 @@ void dmr_lrrp (dsd_opts * opts, dsd_state * state, uint16_t len, uint32_t source
           lrrp_confidence++;
         }
         break;
-      case 0x56: //direction-hor
-        if (message_len > 0 && deg_set == 0)
+      //case 0x56: //direction-hor
+      //  if (message_len > 0 && deg_set == 0)
+      //  {
+      //    degrees = DMR_PDU[i+1] * 2;
+      //    deg_set = 1;
+      //    i += 1;
+      //    lrrp_confidence++;
+      //  }
+      //  break;
+      case 0x56: // direction-hor
+        if (message_len > 0 && deg_set == 0 && (i + 1) < len)
         {
-          degrees = DMR_PDU[i+1] * 2;
+          degrees = ((uint16_t) DMR_PDU[i + 1]) * 2U;
           deg_set = 1;
           i += 1;
           lrrp_confidence++;
         }
         break;
-
       //unknown tokens
       default:
         //do nothing
