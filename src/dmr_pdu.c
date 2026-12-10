@@ -267,8 +267,13 @@ void dmr_udp_comp_pdu (dsd_opts * opts, dsd_state * state, uint16_t len, uint8_t
     slot = 1;
 
   char comp_string[500]; memset (comp_string, 0, sizeof(comp_string));
-  sprintf (comp_string, "IPC: %d; OP: %d; SRC: %d:%d (%s):(%s); DST: %d:%d (%s):(%s); ", ipid, opcode, said, spid, addrstring[0], portstring[0], daid, dpid, addrstring[1], portstring[1]);
-  watchdog_event_datacall (opts, state, said, daid, comp_string, slot);
+
+  //use data header source and target instead of idx values
+  uint32_t source = state->dmr_lrrp_source[slot];
+  uint32_t target = state->dmr_lrrp_target[slot];
+  sprintf (comp_string, "IPC Call; SRC: %d; TGT: %d; %s", source, target, portstring);
+  // sprintf (comp_string, "IPC: %d; OP: %d; SRC: %d:%d (%s):(%s); DST: %d:%d (%s):(%s); ", ipid, opcode, said, spid, addrstring[0], portstring[0], daid, dpid, addrstring[1], portstring[1]);
+  watchdog_event_datacall (opts, state, source, target, comp_string, slot);
 
 }
 
@@ -542,6 +547,19 @@ void decode_ip_pdu (dsd_opts * opts, dsd_state * state, uint16_t len, uint8_t * 
                input[12], input[13], input[14], input[15], input[16], input[17], input[18], input[19]);
       fprintf (stderr, "P25 Tier 2 Location Service;"); //LRRP
       dmr_lrrp (opts, state, len, src24, dst24, input+28); //same offsets as DMR variety (unknown)
+    }
+    else if (port1 == 49199 && port2 == 49199)
+    {
+      sprintf (state->dmr_lrrp_gps[slot], "P25 Inter-KMF Interface SRC(IP): %d.%d.%d.%d; DST(IP): %d.%d.%d.%d; ",
+               input[12], input[13], input[14], input[15], input[16], input[17], input[18], input[19]);
+      fprintf (stderr, "P25 Inter-KMF Interface;");
+    }
+    else if (port1 == 64414 && port2 == 64414)
+    {
+      sprintf (state->dmr_lrrp_gps[slot], "OTAR SRC(IP): %d.%d.%d.%d; DST(IP): %d.%d.%d.%d; ",
+               input[12], input[13], input[14], input[15], input[16], input[17], input[18], input[19]);
+      fprintf (stderr, "P25 OTAR;");
+      p25_decode_otar(opts, state, input+28, len-28); //needs the +2 offset as well here?
     }
     else
     {
@@ -822,34 +840,37 @@ void dmr_lrrp (dsd_opts * opts, dsd_state * state, uint16_t len, uint32_t source
         FILE * pFile; //file pointer
         pFile = fopen (opts->lrrp_out_file, "a");
 
-        //write current date/time if not present in LRRP data
-        if (!year) fprintf (pFile, "%s\t", datestr ); //current date, only add this IF no included timestamp in LRRP data?
-        if (!year) fprintf (pFile, "%s\t", timestr ); //current timestamp, only add this IF no included timestamp in LRRP data?
-        if (year) fprintf (pFile, "%04d/%02d/%02d\t%02d:%02d:%02d\t", year, month, day, hour, minute, second); //add timestamp from decoded audio if available
-
-        //write data header source if not available in lrrp data
-        if (!source) fprintf (pFile, "%08lld\t", state->dmr_lrrp_source[state->currentslot]); //source address from data header
-        if (source) fprintf (pFile, "%08d\t", source); //add source form decoded audio if available, else its from the header
-
-        if (timestr != NULL)
+        if (pFile != NULL)
         {
-          free (timestr);
-          timestr = NULL;
+          //write current date/time if not present in LRRP data
+          if (!year) fprintf (pFile, "%s\t", datestr ); //current date, only add this IF no included timestamp in LRRP data?
+          if (!year) fprintf (pFile, "%s\t", timestr ); //current timestamp, only add this IF no included timestamp in LRRP data?
+          if (year) fprintf (pFile, "%04d/%02d/%02d\t%02d:%02d:%02d\t", year, month, day, hour, minute, second); //add timestamp from decoded audio if available
+
+          //write data header source if not available in lrrp data
+          if (!source) fprintf (pFile, "%08lld\t", state->dmr_lrrp_source[state->currentslot]); //source address from data header
+          if (source) fprintf (pFile, "%08d\t", source); //add source form decoded audio if available, else its from the header
+
+          if (timestr != NULL)
+          {
+            free (timestr);
+            timestr = NULL;
+          }
+
+          if (datestr != NULL)
+          {
+            free (datestr);
+            datestr = NULL;
+          }
+
+          fprintf (pFile, "%.5lf\t", lat_fin);
+          fprintf (pFile, "%.5lf\t", lon_fin);
+          fprintf (pFile, "%.3lf\t ", (velocity * 3.6) );
+          fprintf (pFile, "%d\t",degrees);
+
+          fprintf (pFile, "\n");
+          fclose (pFile);
         }
-
-        if (datestr != NULL)
-        {
-          free (datestr);
-          datestr = NULL;
-        }
-
-        fprintf (pFile, "%.5lf\t", lat_fin);
-        fprintf (pFile, "%.5lf\t", lon_fin);
-        fprintf (pFile, "%.3lf\t ", (velocity * 3.6) );
-        fprintf (pFile, "%d\t",degrees);
-
-        fprintf (pFile, "\n");
-        fclose (pFile);
       }
 
       //save to string for ncurses
@@ -1026,33 +1047,36 @@ void dmr_locn (dsd_opts * opts, dsd_state * state, uint16_t len, uint8_t * DMR_P
       FILE * pFile; //file pointer
       pFile = fopen (opts->lrrp_out_file, "a");
 
-      //write current date/time if not present in LOCN data
-      if (!time) fprintf (pFile, "%s\t", datestr );
-      if (!time) fprintf (pFile, "%s\t", timestr );
-      if (time)  fprintf (pFile, "20%02X/%02X/%02X\t%02X:%02X:%02X\t", year, month, day, hour, minute, second);
-
-      //write data header source from data header
-      fprintf (pFile, "%08lld\t", state->dmr_lrrp_source[state->currentslot]);
-
-      if (timestr != NULL)
+      if (pFile != NULL)
       {
-        free (timestr);
-        timestr = NULL;
+        //write current date/time if not present in LOCN data
+        if (!time) fprintf (pFile, "%s\t", datestr );
+        if (!time) fprintf (pFile, "%s\t", timestr );
+        if (time)  fprintf (pFile, "20%02X/%02X/%02X\t%02X:%02X:%02X\t", year, month, day, hour, minute, second);
+
+        //write data header source from data header
+        fprintf (pFile, "%08lld\t", state->dmr_lrrp_source[state->currentslot]);
+
+        if (timestr != NULL)
+        {
+          free (timestr);
+          timestr = NULL;
+        }
+
+        if (datestr != NULL)
+        {
+          free (datestr);
+          datestr = NULL;
+        }
+
+        fprintf (pFile, "%.5lf\t", latitude);
+        fprintf (pFile, "%.5lf\t", longitude);
+        fprintf (pFile, "%.3lf\t ", (velocity * 3.6) );
+        fprintf (pFile, "%d\t",degrees);
+
+        fprintf (pFile, "\n");
+        fclose (pFile);
       }
-
-      if (datestr != NULL)
-      {
-        free (datestr);
-        datestr = NULL;
-      }
-
-      fprintf (pFile, "%.5lf\t", latitude);
-      fprintf (pFile, "%.5lf\t", longitude);
-      fprintf (pFile, "%.3lf\t ", (velocity * 3.6) );
-      fprintf (pFile, "%d\t",degrees);
-
-      fprintf (pFile, "\n");
-      fclose (pFile);
     }
 
   }

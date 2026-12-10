@@ -14,6 +14,24 @@
 
 #include "dsd.h"
 
+uint32_t dmr_flc_rs_calc(uint8_t * input)
+{
+  uint8_t tmp_bytes[12];
+  memset(tmp_bytes, 0, sizeof(tmp_bytes));
+  memcpy (tmp_bytes, input, 9);
+
+  uint32_t rs_clc = 0;
+  rs_12_9_encode(tmp_bytes);
+
+  rs_clc |= tmp_bytes[9];
+  rs_clc <<= 8;
+  rs_clc |= tmp_bytes[10];
+  rs_clc <<= 8;
+  rs_clc |= tmp_bytes[11];
+
+  return rs_clc;
+}
+
 void dmr_data_burst_handler(dsd_opts * opts, dsd_state * state, uint8_t info[196], uint8_t databurst)
 {
 
@@ -55,10 +73,15 @@ void dmr_data_burst_handler(dsd_opts * opts, dsd_state * state, uint8_t info[196
   memset (DMR_PDU, 0, sizeof (DMR_PDU));
   memset (DMR_PDU_bits, 0, sizeof (DMR_PDU_bits));
 
+  uint8_t hota_enc = 0;
   uint8_t is_ras = 0;
   uint8_t bptc_res_bits[3];
   memset (bptc_res_bits, 0, sizeof(bptc_res_bits));
   uint8_t crc_original_validity = 0;
+  static uint8_t ras_confirm_count = 0;
+  static uint8_t prev_dmr_is_ras = 0;
+  if (prev_dmr_is_ras == 1 && state->dmr_is_ras == 0)
+    ras_confirm_count = 0;
 
   uint32_t crcmask = 0;
   uint8_t  crclen = 0;
@@ -76,6 +99,7 @@ void dmr_data_burst_handler(dsd_opts * opts, dsd_state * state, uint8_t info[196
 
   switch(databurst){
     case 0x00: //PI
+      hota_enc = 1;
       is_bptc = 1;
       crclen = 16;
       crcmask = 0x6969; //insert pi and 69 jokes here
@@ -83,6 +107,7 @@ void dmr_data_burst_handler(dsd_opts * opts, dsd_state * state, uint8_t info[196
       sprintf(state->fsubtype, " PI  ");
       break;
     case 0x01: //VLC
+      hota_enc = 1;
       is_bptc = 1;
       is_lc = 1;
       crclen = 24;
@@ -91,6 +116,7 @@ void dmr_data_burst_handler(dsd_opts * opts, dsd_state * state, uint8_t info[196
       sprintf(state->fsubtype, " VLC ");
       break;
     case 0x02: //TLC
+      hota_enc = 1;
       is_bptc = 1;
       is_lc = 1;
       crcmask = 0x999999;
@@ -99,6 +125,7 @@ void dmr_data_burst_handler(dsd_opts * opts, dsd_state * state, uint8_t info[196
       sprintf(state->fsubtype, " TLC ");
       break;
     case 0x03: //CSBK
+      hota_enc = 1;
       is_bptc = 1;
       crclen = 16;
       crcmask = 0xA5A5;
@@ -106,6 +133,7 @@ void dmr_data_burst_handler(dsd_opts * opts, dsd_state * state, uint8_t info[196
       sprintf(state->fsubtype, " CSBK");
       break;
     case 0x04: //MBC Header
+      hota_enc = 1;
       is_bptc = 1;
       crclen = 16;
       crcmask = 0xAAAA;
@@ -119,6 +147,7 @@ void dmr_data_burst_handler(dsd_opts * opts, dsd_state * state, uint8_t info[196
       sprintf(state->fsubtype, " MBCC");
       break;
     case 0x06: //Data Header
+      hota_enc = 1;
       is_bptc = 1;
       crclen = 16;
       crcmask = 0xCCCC;
@@ -176,6 +205,7 @@ void dmr_data_burst_handler(dsd_opts * opts, dsd_state * state, uint8_t info[196
       }
       break;
     case 0x0B: //Unified Single Block Data USBD
+      hota_enc = 1;
       is_bptc = 1;
       crclen = 16;
       crcmask = 0x3333;
@@ -185,6 +215,7 @@ void dmr_data_burst_handler(dsd_opts * opts, dsd_state * state, uint8_t info[196
 
     //special types (not real data 'sync' bursts)
     case 0xEB: //Embedded Signalling
+      hota_enc = 1;
       crclen = 5;
       is_emb = 1;
       pdu_len = 9;
@@ -219,19 +250,22 @@ void dmr_data_burst_handler(dsd_opts * opts, dsd_state * state, uint8_t info[196
     {
       FILE * pFile; //file pointer
       pFile = fopen (opts->dsp_out_file, "a");
-      fprintf (pFile, "\n%d 98 ", slot+1); //'98' is CACH designation value
-      for (i = 0; i < 6; i++) //3 byte CACH
+      if (pFile != NULL)
       {
-        int cach_byte = (state->dmr_stereo_payload[i*2] << 2) | state->dmr_stereo_payload[i*2 + 1];
-        fprintf (pFile, "%X", cach_byte); //nibble, not a byte, next time I look at this and wonder why its not %02X
+        fprintf (pFile, "\n%d 98 ", slot+1); //'98' is CACH designation value
+        for (i = 0; i < 6; i++) //3 byte CACH
+        {
+          int cach_byte = (state->dmr_stereo_payload[i*2] << 2) | state->dmr_stereo_payload[i*2 + 1];
+          fprintf (pFile, "%X", cach_byte); //nibble, not a byte, next time I look at this and wonder why its not %02X
+        }
+        fprintf (pFile, "\n%d %02X ", slot+1, databurst); //use hex value of current data burst type
+        for (i = 6; i < 72; i++) //33 bytes, no CACH
+        {
+          int dsp_byte = (state->dmr_stereo_payload[i*2] << 2) | state->dmr_stereo_payload[i*2 + 1];
+          fprintf (pFile, "%X", dsp_byte);
+        }
+        fclose (pFile);
       }
-      fprintf (pFile, "\n%d %02X ", slot+1, databurst); //use hex value of current data burst type
-      for (i = 6; i < 72; i++) //33 bytes, no CACH
-      {
-        int dsp_byte = (state->dmr_stereo_payload[i*2] << 2) | state->dmr_stereo_payload[i*2 + 1];
-        fprintf (pFile, "%X", dsp_byte);
-      }
-      fclose (pFile);
     }
   }
 
@@ -254,6 +288,29 @@ void dmr_data_burst_handler(dsd_opts * opts, dsd_state * state, uint8_t info[196
       fprintf (stderr, " BPTC R BITS: %d %d %d", bptc_res_bits[0], bptc_res_bits[1], bptc_res_bits[2]);
     #endif
 
+    //Hytera OTA Encryption
+    if (state->hota_key_loaded && hota_enc && IrrecoverableErrors == 0)
+      hytera_ota_decrypt_bptc_96(state, BPTCDmrDataBit, databurst);
+    else if (state->hota_key_loaded && hota_enc && IrrecoverableErrors != 0)
+      memset(BPTCDmrDataBit, 1, sizeof(BPTCDmrDataBit));
+    else if (state->hota_enc_check && hota_enc && databurst != 1)
+      memset(BPTCDmrDataBit, 1, sizeof(BPTCDmrDataBit));
+
+    //Hytera Data Block Level Decryption
+    if (databurst == 0x7) //Rate 1_2 Data Only
+    {
+      uint8_t bytes[12];
+      memset(bytes, 0, sizeof(bytes));
+      pack_bit_array_into_byte_array(BPTCDmrDataBit, bytes, 12);
+      hytera_bp_data_decrypt(state, bytes, 12);
+      hytera_ep_data_decrypt(opts, state, bytes, 12);
+      unpack_byte_array_into_bit_array(bytes, BPTCDmrDataBit, 12);
+    }
+
+    //Check for "Default" CapMax RAS Key, if enabled
+    if (state->ras_effective_key == 0 && is_ras == 1 && IrrecoverableErrors == 0 && databurst == 0x03)
+      capmax_ras_check(state, BPTCDmrDataBit);
+
     /* Convert the 96 bits BPTC data into 12 bytes */
     pack_bit_array_into_byte_array(BPTCDmrDataBit, BPTCDmrDataByte, 12);
 
@@ -274,20 +331,50 @@ void dmr_data_burst_handler(dsd_opts * opts, dsd_state * state, uint8_t info[196
     /* Apply the CRC mask (see DMR standard B.3.12 Data Type CRC Mask) */
     CRCExtracted = CRCExtracted ^ crcmask;
 
-    /* Check/correct the BPTC data and compute the Reed-Solomon (12,9) CRC */
+    /* Check the 9 byte Full Link Control for Correct RS (or RAS MAC) Encoding*/
     if (is_lc)
     {
       if (is_ras)
       {
-        CRCComputed = ras_mac_calculator(state, BPTCDmrDataByte, 9, 1);
+        uint32_t std_crc = dmr_flc_rs_calc(BPTCDmrDataByte);
+        if (std_crc == CRCExtracted)
+        {
+          CRCComputed = std_crc;
+          CRCCorrect = 1;
+          is_ras = 0;
+
+          #ifdef DEBUG_RAS
+          fprintf (stderr, " EXT: %06X; CRC: %06X;", CRCExtracted, CRCComputed);
+          #endif
+        }
+        else
+        {
+          CRCComputed = ras_mac_calculator(state, BPTCDmrDataByte, 9, 1);
+          if (CRCComputed == CRCExtracted)
+            CRCCorrect = 1;
+
+          #ifdef DEBUG_RAS
+          fprintf (stderr, " EXT: %06X; MAC: %06X;", CRCExtracted, CRCComputed);
+          #endif
+        }
+      }
+      else
+      {
+        CRCComputed = dmr_flc_rs_calc(BPTCDmrDataByte);
         if (CRCComputed == CRCExtracted)
           CRCCorrect = 1;
 
+        /* Check/correct the BPTC data and compute the Reed-Solomon (12,9) CRC */
+        else CRCCorrect = ComputeAndCorrectFullLinkControlCrc(BPTCDmrDataByte, &CRCComputed, crcmask);
+
         #ifdef DEBUG_RAS
-        fprintf (stderr, " EXT: %06X; MAC: %06X;", CRCExtracted, CRCComputed);
+        fprintf (stderr, " EXT: %06X; CRC: %06X;", CRCExtracted, CRCComputed);
         #endif
       }
-      else CRCCorrect = ComputeAndCorrectFullLinkControlCrc(BPTCDmrDataByte, &CRCComputed, crcmask);
+
+      //Hytera OTA Encryption LC Context Creation for VLC Header
+      if (state->hota_key_loaded && CRCCorrect && databurst == 0x01)
+        hytera_create_lc_ctx(state, BPTCDmrDataBit);
     }
 
     //set CRC to correct on unconfirmed 1/2 data blocks (for reporting due to no CRC available on these)
@@ -324,18 +411,28 @@ void dmr_data_burst_handler(dsd_opts * opts, dsd_state * state, uint8_t info[196
     //run CCITT on other data forms
     else
     {
-      if (is_ras == 1)
+      uint32_t std_crc = ComputeCrcCCITT(BPTCDmrDataBit);
+      if (std_crc == CRCExtracted)
+      {
+        is_ras = 0;
+        CRCComputed = std_crc;
+        CRCCorrect = 1;
+      }
+      else if (is_ras == 1)
       {
         CRCComputed = ras_mac_calculator(state, BPTCDmrDataByte, 10, 0);
+        if (CRCComputed == CRCExtracted) CRCCorrect = 1;
+        else CRCCorrect = 0;
 
         #ifdef DEBUG_RAS
         fprintf (stderr, " EXT: %04X; MAC: %04X;", CRCExtracted, CRCComputed);
         #endif
       }
-      else CRCComputed = ComputeCrcCCITT(BPTCDmrDataBit);
-
-      if (CRCComputed == CRCExtracted) CRCCorrect = 1;
-      else CRCCorrect = 0;
+      else
+      {
+        CRCComputed = std_crc;
+        CRCCorrect = 0;
+      }
     }
 
     //if this is a RAS system, set the CRC to okay if irrecoverable errors are okay
@@ -400,8 +497,34 @@ void dmr_data_burst_handler(dsd_opts * opts, dsd_state * state, uint8_t info[196
       } /* End for(j = 0; j < 8; j++) */
     } /* End for(i = 0; i < 16; i++) */
 
+    //Hytera OTA Encryption
+
+    //if the VLC CTX is missing, then run a partial search
+    if (state->hota_key_loaded && state->hota_ctx_ok[slot] == 0)
+      hytera_ota_search_emb_lc(state, BptcDataMatrix, 0xFFF);
+
+    //full search cannot run in real time, but is available as debug
+    // if (state->hota_key_loaded && state->hota_ctx_ok[slot] == 0)
+    //   hytera_ota_search_emb_lc(state, BptcDataMatrix, 0x3FFFFF);
+
+    //Decrypt if a good CTX value is available
+    if (state->hota_key_loaded && state->hota_ctx_ok[slot] == 1)
+      hytera_ota_decrypt_emb_lc(state, BptcDataMatrix);
+
     /* Extract the 72 LC bit (+ 5 CRC bit) of the matrix */
-    IrrecoverableErrors = BPTC_128x77_Extract_Data(BptcDataMatrix, LC_DataBit);
+    if (state->hota_key_loaded && state->hota_ctx_ok[slot] == 0)
+    {
+      //just fill with all ones, would be garbage from FEC anyways
+      memset(LC_DataBit, 1, sizeof(LC_DataBit));
+      IrrecoverableErrors = 1;
+    }
+    else if (state->hota_enc_check == 1)
+    {
+      //just fill with all ones, would be garbage from FEC anyways
+      memset(LC_DataBit, 1, sizeof(LC_DataBit));
+      IrrecoverableErrors = 1;
+    }
+    else IrrecoverableErrors = BPTC_128x77_Extract_Data(BptcDataMatrix, LC_DataBit);
 
     /* Reconstitute the 5 bit CRC */
     CRCExtracted = (uint32_t)ConvertBitIntoBytes(&LC_DataBit[72], 5);
@@ -409,9 +532,11 @@ void dmr_data_burst_handler(dsd_opts * opts, dsd_state * state, uint8_t info[196
     /* Compute the 5 bit CRC */
     CRCComputed = ComputeCrc5Bit(LC_DataBit);
 
-    //read ahead first two bytes, look for 1X10 or 2X10 pattern
+    //read ahead first two bytes, look for 1X10 or 2X10 pattern (with PF/R bits 0)
     uint16_t ras_test = (uint16_t)(ConvertBitIntoBytes(&LC_DataBit[0], 16) & 0x30FF);
-    if ((IrrecoverableErrors == 0) && (ras_test == 0x2010 || ras_test == 0x1010))
+    if ((IrrecoverableErrors == 0) &&
+        (LC_DataBit[0] == 0) && (LC_DataBit[1] == 0) &&
+        (ras_test == 0x2010 || ras_test == 0x1010))
     {
       is_ras = 1;
       if (state->ras_effective_key != 0)
@@ -451,6 +576,10 @@ void dmr_data_burst_handler(dsd_opts * opts, dsd_state * state, uint8_t info[196
     uint8_t TrellisReturn[18];
     memset (TrellisReturn, 0, sizeof(TrellisReturn));
     IrrecoverableErrors = viterbi_r34(tdibits, TrellisReturn);
+
+    //Hytera Data Block Level Decryption
+    hytera_bp_data_decrypt(state, TrellisReturn, 18);
+    hytera_ep_data_decrypt(opts, state, TrellisReturn, 18);
 
     //NOTE: IrrecoverableErrors in this context are a tally of errors from trellis
     //they may have been successfully corrected, the CRC will reveal as much
@@ -529,6 +658,10 @@ void dmr_data_burst_handler(dsd_opts * opts, dsd_state * state, uint8_t info[196
     pack_bit_array_into_byte_array (info+bit_ptr, DMR_PDU+byte_ptr, 12-pdu_start);
     bit_ptr = 100; byte_ptr = 12-pdu_start;
     pack_bit_array_into_byte_array (info+bit_ptr, DMR_PDU+byte_ptr, 12);
+
+    //Hytera Data Block Level Decryption
+    hytera_bp_data_decrypt(state, DMR_PDU, 24);
+    hytera_ep_data_decrypt(opts, state, DMR_PDU, 24);
 
     //set CRC to correct on unconfirmed 1 rate data blocks (for reporting due to no CRC available on these)
     if (state->data_conf_data[slot] == 0) CRCCorrect = 1;
@@ -630,9 +763,28 @@ void dmr_data_burst_handler(dsd_opts * opts, dsd_state * state, uint8_t info[196
     fprintf (stderr, "%s", KNRM);
   }
 
-  //might flicker the terminal on partially enabled systems, may need to find a better placement
-  if (IrrecoverableErrors == 0 && (is_bptc || is_emb) && databurst != 0x05 && databurst != 0x07 && databurst != 0x09)
-    state->dmr_is_ras = is_ras;
+  //require a key-verified RAS burst or 2 RAS bursts to latch [RAS]; clear on valid non-PI non-RAS BPTC burst
+  if (IrrecoverableErrors == 0 && is_ras == 1 && (is_bptc || is_emb) && databurst != 0x05 && databurst != 0x07 && databurst != 0x09)
+  {
+    if (state->ras_effective_key != 0 && CRCCorrect == 1)
+    {
+      ras_confirm_count = 2;
+      state->dmr_is_ras = 1;
+    }
+    else if ((is_bptc || is_emb) && databurst != 0x00)
+    {
+      if (ras_confirm_count < 2)
+        ras_confirm_count++;
+      if (ras_confirm_count >= 2)
+        state->dmr_is_ras = 1;
+    }
+  }
+  else if (IrrecoverableErrors == 0 && is_ras == 0 && is_bptc && CRCCorrect == 1 && databurst != 0x00 && databurst != 0x05 && databurst != 0x07 && databurst != 0x09)
+  {
+    ras_confirm_count = 0;
+    state->dmr_is_ras = 0;
+  }
+  prev_dmr_is_ras = state->dmr_is_ras;
 
   if (IrrecoverableErrors == 0 && CRCCorrect == 0 && is_ras == 0 && databurst != 0x09 && databurst != 0x05)
   {

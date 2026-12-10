@@ -304,9 +304,9 @@ processMbeFrame (dsd_opts * opts, dsd_state * state, char imbe_fr[8][23], char a
         if (state->payload_algid == 0x9F) //DES-XL
           des_multi_keystream_output (state->payload_miP, state->R, state->ks_octetL, 2, state->xl_is_hdu); //hard coded bit count value, xl_is_hdu determines lfsr run values
         if (state->payload_algid == 0x84) //AES256
-          aes_ofb_keystream_output (state->aes_iv, aes_key, state->ks_octetL, 2, 14); //14 + 1 discard round
+          aes_ofb_keystream_output (state->aes_iv, aes_key, state->ks_octetL, 2, 16); //15 + 1 discard round
         if (state->payload_algid == 0x89) //AES128
-          aes_ofb_keystream_output (state->aes_iv, aes_key, state->ks_octetL, 0, 14); //14 + 1 discard round
+          aes_ofb_keystream_output (state->aes_iv, aes_key, state->ks_octetL, 0, 16); //15 + 1 discard round
 
       }
 
@@ -640,72 +640,87 @@ processMbeFrame (dsd_opts * opts, dsd_state * state, char imbe_fr[8][23], char a
         opts->dmr_mute_encL = 0; //shim to unmute
       }
 
+      //Hytera BP //TODO: Clean this mess up
       if ( (state->K1 > 0 && state->dmr_so & 0x40 && state->payload_keyid == 0 && state->dmr_fid == 0x68) ||
             (state->K1 > 0 && state->forced_alg_id == 1) )
       {
 
-      int pos = 0;
+        int pos = 0;
 
-      unsigned long long int k1 = state->K1;
-      unsigned long long int k2 = state->K2;
-      unsigned long long int k3 = state->K3;
-      unsigned long long int k4 = state->K4;
+        unsigned long long int k1 = state->K1;
+        unsigned long long int k2 = state->K2;
+        unsigned long long int k3 = state->K3;
+        unsigned long long int k4 = state->K4;
 
-      int T_Key[256] = {0};
-      int pN[882] = {0};
+        int T_Key[256] = {0};
+        int pN[882] = {0};
 
-      int len = 0;
+        int len = 0;
 
-      if (k2 == 0)
-      {
-        len = 39;
-        k1 = k1 << 24;
-      }
-      if (k2 != 0)
-      {
-        len = 127;
-      }
-      if (k4 != 0)
-      {
-        len = 255;
-      }
-
-      for (i = 0; i < 64; i++)
-      {
-        T_Key[i]     = ( ((k1 << i) & 0x8000000000000000) >> 63 );
-        T_Key[i+64]  = ( ((k2 << i) & 0x8000000000000000) >> 63 );
-        T_Key[i+128] = ( ((k3 << i) & 0x8000000000000000) >> 63 );
-        T_Key[i+192] = ( ((k4 << i) & 0x8000000000000000) >> 63 );
-      }
-
-      for (i = 0; i < 882; i++)
-      {
-        pN[i] = T_Key[pos];
-        pos++;
-        if (pos > len)
+        if (k2 == 0)
         {
-          pos = 0;
+          len = 39;
+          k1 = k1 << 24;
         }
-      }
-
-      //sanity check
-      if (state->DMRvcL > 17) //18
-      {
-        state->DMRvcL = 17; //18
-      }
-
-      pos = state->DMRvcL * 49;
-      if (memcmp(ambe_d, ambe_silence, 49) == 0)
-        pos += 49;
-      else
-      {
-        for(i = 0; i < 49; i++)
+        if (k2 != 0)
         {
-          ambe_d[i] ^= pN[pos];
+          len = 127;
+        }
+        if (k4 != 0)
+        {
+          len = 255;
+        }
+
+        for (i = 0; i < 64; i++)
+        {
+          T_Key[i]     = ( ((k1 << i) & 0x8000000000000000) >> 63 );
+          T_Key[i+64]  = ( ((k2 << i) & 0x8000000000000000) >> 63 );
+          T_Key[i+128] = ( ((k3 << i) & 0x8000000000000000) >> 63 );
+          T_Key[i+192] = ( ((k4 << i) & 0x8000000000000000) >> 63 );
+        }
+
+        for (i = 0; i < 882; i++)
+        {
+          pN[i] = T_Key[pos];
           pos++;
+          if (pos > len)
+          {
+            pos = 0;
+          }
         }
+
+        //sanity check
+        if (state->DMRvcL > 17) //18
+        {
+          state->DMRvcL = 17; //18
+        }
+
+        pos = state->DMRvcL * 49;
+        if (memcmp(ambe_d, ambe_silence, 49) == 0)
+          pos += 49;
+        else
+        {
+          for(i = 0; i < 49; i++)
+          {
+            ambe_d[i] ^= pN[pos];
+            pos++;
+          }
+        }
+        state->DMRvcL++;
       }
-      state->DMRvcL++;
+
+      //Caltta BP
+      if ( (state->straight_ks == 0x26 && state->dmr_so & 0x40 && state->payload_algid == 0x26) || //&& state->payload_keyid != 0
+           (state->straight_ks == 0x26 && state->forced_alg_id == 0x26) )
+      {
+        if (memcmp(ambe_d, ambe_silence, 49) == 0)
+          state->static_ks_counter[state->currentslot] += 56;
+        else
+        {
+          for (int i = 0; i < 49; i++)
+            ambe_d[i] ^= (uint8_t)(state->static_ks_bits[state->currentslot][(state->static_ks_counter[state->currentslot]++)%state->straight_mod] & 1); //Yikes!
+          state->static_ks_counter[state->currentslot] += 7;
+        }
       }
 
       //DMR and P25p2 DES-OFB 56 Handling, Slot 1, VCH 0 -- consider moving into the AES handler
@@ -764,8 +779,9 @@ processMbeFrame (dsd_opts * opts, dsd_state * state, char imbe_fr[8][23], char a
             (state->currentslot == 0 && state->payload_algid == 0x25 && state->aes_key_loaded[0] == 1 ) || //DMR AES256
             (state->currentslot == 0 && state->payload_algid == 0x89 && state->aes_key_loaded[0] == 1 ) || //P25 AES128
             (state->currentslot == 0 && state->payload_algid == 0x84 && state->aes_key_loaded[0] == 1 ) || //P25 AES256
-            (state->currentslot == 0 && state->payload_algid == 0x36 && state->aes_key_loaded[0] == 1 ) || //KIRI ADV
-            (state->currentslot == 0 && state->payload_algid == 0x37 && state->aes_key_loaded[0] == 1 ) || //KIRI UNI
+            (state->currentslot == 0 && state->payload_algid >= 0x31 && \
+                                        state->payload_algid <= 0x3A && state->aes_key_loaded[0] == 1 ) || //KIRI Any
+            (state->currentslot == 0 && state->payload_algid == 0x20 && state->R != 0 )                 || //Kenwood Scrambler
             (state->currentslot == 0 && state->payload_algid == 0x02 && state->R != 0 )                  ) //HYT ENHANCED
       {
 
@@ -798,19 +814,18 @@ processMbeFrame (dsd_opts * opts, dsd_state * state, char imbe_fr[8][23], char a
           if(state->payload_algid == 0x02)
           {
             n = 0;
-            hytera_enhanced_rc4_setup(opts, state, state->R, state->payload_mi);
+            hytera_enhanced_rc4_setup(opts, state, state->R, state->payload_mi, 135);
           }
-          if (state->payload_algid == 0x36)
+          if(state->payload_algid == 0x20)
           {
             n = 0;
-            kirisun_adv_keystream_creation(state);
+            ken_dmr_scrambler_keystream_creation(state, state->R);
           }
-          if (state->payload_algid == 0x37)
+          if (state->payload_algid >= 0x31 && state->payload_algid <= 0x3A)
           {
             n = 0;
-            kirisun_uni_keystream_creation(state);
+            kirisun_keystream_creation(state);
           }
-
           //Load Keystream Octet Bytes directly into keystream array //TODO: Convert to unpack function
           for (i = 0; i < 9 * 16; i++) //9 rounds at 16 octets
           {
@@ -834,8 +849,8 @@ processMbeFrame (dsd_opts * opts, dsd_state * state, char imbe_fr[8][23], char a
             ambe_d[i] ^= state->ks_bitstreamL[state->bit_counterL++];
         }
 
-        //skip the next 7 bits of the array (if not Hytera Enhanced)
-        if(state->payload_algid != 0x02)
+        //skip the next 7 bits of the array (if not Hytera Enhanced or Kenwood Scrambler)
+        if(state->payload_algid != 0x02 && state->payload_algid != 0x20)
           state->bit_counterL += 7;
 
         //increment vc counter by one
@@ -1037,6 +1052,9 @@ processMbeFrame (dsd_opts * opts, dsd_state * state, char imbe_fr[8][23], char a
           state->payload_algid = 0;
           for (int i = 0; i < 49; i++)
             ambe_d[i] ^= (uint8_t)(state->static_ks_bits[state->currentslot][(state->static_ks_counter[state->currentslot]++)%state->straight_mod] & 1); //Yikes!
+          //apply optional discard (i.e., caltta bp)
+          if (state->straight_discard != 0)
+            state->static_ks_counter[state->currentslot] += state->straight_discard;
         }
       }
 
@@ -1128,6 +1146,7 @@ processMbeFrame (dsd_opts * opts, dsd_state * state, char imbe_fr[8][23], char a
         opts->dmr_mute_encR = 0; //shim to unmute
       }
 
+      //Hytera BP //TODO: Clean this mess up
       if ( (state->K1 > 0 && state->dmr_soR & 0x40 && state->payload_keyidR == 0 && state->dmr_fidR == 0x68) ||
             (state->K1 > 0 && state->forced_alg_id == 1))
       {
@@ -1196,6 +1215,20 @@ processMbeFrame (dsd_opts * opts, dsd_state * state, char imbe_fr[8][23], char a
         state->DMRvcR++;
       }
 
+      //Caltta BP
+      if ( (state->straight_ks == 0x26 && state->dmr_soR & 0x40 && state->payload_algidR == 0x26) || //&& state->payload_keyidR != 0
+           (state->straight_ks == 0x26 && state->forced_alg_id == 0x26) )
+      {
+        if (memcmp(ambe_d, ambe_silence, 49) == 0)
+          state->static_ks_counter[state->currentslot] += 56;
+        else
+        {
+          for (int i = 0; i < 49; i++)
+            ambe_d[i] ^= (uint8_t)(state->static_ks_bits[state->currentslot][(state->static_ks_counter[state->currentslot]++)%state->straight_mod] & 1); //Yikes!
+          state->static_ks_counter[state->currentslot] += 7;
+        }
+      }
+
       //DMR and P25p2 DES-OFB 56 Handling, Slot 2, VCH 1 -- Consider moving into AES handler
       if ( (state->currentslot == 1 && state->payload_algidR == 0x22 && state->RR != 0) ||
            (state->currentslot == 1 && state->payload_algidR == 0x81 && state->RR != 0)   )
@@ -1252,8 +1285,9 @@ processMbeFrame (dsd_opts * opts, dsd_state * state, char imbe_fr[8][23], char a
             (state->currentslot == 1 && state->payload_algidR == 0x25 && state->aes_key_loaded[1] == 1 ) || //DMR AES256
             (state->currentslot == 1 && state->payload_algidR == 0x89 && state->aes_key_loaded[1] == 1 ) || //P25 AES128
             (state->currentslot == 1 && state->payload_algidR == 0x84 && state->aes_key_loaded[1] == 1 ) || //P25 AES256
-            (state->currentslot == 1 && state->payload_algidR == 0x36 && state->aes_key_loaded[1] == 1 ) || //KIRI ADV
-            (state->currentslot == 1 && state->payload_algidR == 0x37 && state->aes_key_loaded[1] == 1 ) || //KIRI UNI
+            (state->currentslot == 1 && state->payload_algidR >= 0x31 && \
+                                        state->payload_algidR <= 0x3A && state->aes_key_loaded[1] == 1 ) || //KIRI Any
+            (state->currentslot == 1 && state->payload_algidR == 0x20 && state->RR != 0 )                || //Kenwood Scrambler
             (state->currentslot == 1 && state->payload_algidR == 0x02 && state->RR != 0 )                 ) //HYT ENHANCED
       {
 
@@ -1286,19 +1320,18 @@ processMbeFrame (dsd_opts * opts, dsd_state * state, char imbe_fr[8][23], char a
           if(state->payload_algidR == 0x02)
           {
             n = 0;
-            hytera_enhanced_rc4_setup(opts, state, state->RR, state->payload_miR);
+            hytera_enhanced_rc4_setup(opts, state, state->RR, state->payload_miR, 135);
           }
-          if (state->payload_algidR == 0x36)
+          if(state->payload_algidR == 0x20)
           {
             n = 0;
-            kirisun_adv_keystream_creation(state);
+            ken_dmr_scrambler_keystream_creation(state, state->RR);
           }
-          if (state->payload_algidR == 0x37)
+          if (state->payload_algidR >= 0x31 && state->payload_algidR <= 0x3A)
           {
             n = 0;
-            kirisun_uni_keystream_creation(state);
+            kirisun_keystream_creation(state);
           }
-
           //Load Keystream Octet Bytes directly into keystream array
           for (i = 0; i < 9 * 16; i++) //9 rounds at 16 octets //TODO: Convert to unpack function
           {
@@ -1322,8 +1355,8 @@ processMbeFrame (dsd_opts * opts, dsd_state * state, char imbe_fr[8][23], char a
             ambe_d[i] ^= state->ks_bitstreamR[state->bit_counterR++];
         }
 
-        //skip the next 7 bits of the array (if not Hytera Enhanced)
-        if(state->payload_algidR != 0x02)
+        //skip the next 7 bits of the array (if not Hytera Enhanced or Kenwood Scrambler)
+        if(state->payload_algidR != 0x02 && state->payload_algidR != 0x20)
           state->bit_counterR += 7;
 
         //increment vc counter by one
@@ -1524,6 +1557,9 @@ processMbeFrame (dsd_opts * opts, dsd_state * state, char imbe_fr[8][23], char a
           state->payload_algidR = 0;
           for (int i = 0; i < 49; i++)
             ambe_d[i] ^= (uint8_t)(state->static_ks_bits[state->currentslot][(state->static_ks_counter[state->currentslot]++)%state->straight_mod] & 1); //Yikes!
+          //apply optional discard (i.e., caltta bp)
+          if (state->straight_discard != 0)
+            state->static_ks_counter[state->currentslot] += state->straight_discard;
         }
       }
 
@@ -1578,6 +1614,9 @@ processMbeFrame (dsd_opts * opts, dsd_state * state, char imbe_fr[8][23], char a
     }
 
     if (state->ken_sc == 1)
+      state->dmr_encL = 0;
+
+    if (state->payload_algid == 0x26 && state->straight_ks == 0x26)
       state->dmr_encL = 0;
 
     //reverse mute testing, only mute unencrypted traffic (slave piggyback dsd+ method)
@@ -1658,6 +1697,9 @@ processMbeFrame (dsd_opts * opts, dsd_state * state, char imbe_fr[8][23], char a
     }
 
     if (state->ken_sc == 1)
+      state->dmr_encR = 0;
+
+    if (state->payload_algidR == 0x26 && state->straight_ks == 0x26)
       state->dmr_encR = 0;
 
     //reverse mute testing, only mute unencrypted traffic (slave piggyback dsd+ method)

@@ -83,15 +83,6 @@
  };
  #endif
  
- int comp (const void *a, const void *b)
- {
-   if (*((const int *) a) == *((const int *) b))
-     return 0;
-   else if (*((const int *) a) < *((const int *) b))
-     return -1;
-   else
-     return 1;
- }
  
  //struct for checking existence of directory to write to
  struct stat st = {0};
@@ -594,6 +585,14 @@
 
    //we do reset the counter, but not the static_ks_bits
    memset (state->static_ks_counter, 0, sizeof(state->static_ks_counter));
+
+   //Hytera OTA Encryption
+   memset(state->hota_lc_ctx, 0, sizeof(state->hota_lc_ctx));
+   memset(state->hota_ctx_ok, 0, sizeof(state->hota_ctx_ok));
+   state->hota_sbrc_idx1[0] = -1;
+   state->hota_sbrc_idx2[0] = -1;
+   state->hota_sbrc_idx1[1] = -1;
+   state->hota_sbrc_idx2[1] = -1;
  
  } //nocarrier
  
@@ -704,6 +703,9 @@
    opts->rtlsdr_center_freq = 850000000; //set to an initial value (if user is using a channel map, then they won't need to specify anything other than -i rtl if desired)
    opts->rtl_started = 0;
    opts->rtl_rms = 0; //root means square power level on rtl input signal
+   opts->rtltcp_enabled = 0; //1 when the rtl input is an rtl_tcp server instead of a local dongle
+   sprintf (opts->rtltcp_hostname, "%s", "localhost");
+   opts->rtltcp_portno = 1234; //rtl_tcp default port
    //end RTL user options
    opts->pulse_raw_rate_in   = 48000;
    opts->pulse_raw_rate_out  = 48000;//
@@ -1073,6 +1075,7 @@
    state->any_bp = 0;
    state->straight_ks = 0;
    state->straight_mod = 0;
+   state->straight_discard = 0;
  
    //ks array storage and counters
    memset (state->ks_octetL, 0, sizeof(state->ks_octetL));
@@ -1199,8 +1202,8 @@
    //trunking
    memset (state->trunk_lcn_freq, 0, sizeof(state->trunk_lcn_freq));
    memset (state->trunk_chan_map, 0, sizeof(state->trunk_chan_map));
-   //allocate max 24-bit address w/ memory with zero fill (termination) for end of strings, import will only copy 98, leaving the terminator intact
-   state->group_array = calloc(16778000, sizeof(groupinfo));
+   
+   state->group_array = calloc(0xFFFF, sizeof(groupinfo));
    state->group_tally = 0; //is an unsigned int
    state->lcn_freq_count = 0; //number of frequncies imported as an enumerated lcn list
    state->lcn_freq_roll = 0; //needs reset if sync is found?
@@ -1250,6 +1253,21 @@
    memset (state->ras_permutation_order, 0, sizeof(state->ras_permutation_order));
    state->ras_effective_key = 0;
    state->dmr_is_ras = 0;
+
+   //Hytera OTA Encryption
+   state->hota_enc_check = 0;
+   state->hota_key_loaded = 0;
+   state->dmr_is_hota = 0;
+   state->hota_bit_shift = 0;
+   memset(state->hota_byte_shifts, 0, sizeof(state->hota_byte_shifts));
+   memset(state->hota_rc4_key, 0, sizeof(state->hota_rc4_key));
+   memset(state->hota_rc4_ks, 0, sizeof(state->hota_rc4_ks));
+   memset(state->hota_lc_ctx, 0, sizeof(state->hota_lc_ctx));
+   memset(state->hota_ctx_ok, 0, sizeof(state->hota_ctx_ok));
+   state->hota_sbrc_idx1[0] = -1;
+   state->hota_sbrc_idx2[0] = -1;
+   state->hota_sbrc_idx1[1] = -1;
+   state->hota_sbrc_idx2[1] = -1;
  
    sprintf (state->dmr_branding, "%s", "");
    sprintf (state->dmr_branding_sub, "%s", "");
@@ -1414,6 +1432,7 @@
    printf ("                pulse:6 or pulse:virtual_sink2.monitor for pulse audio signal input on virtual_sink2 (see -O) \n");
    printf ("                rtl for rtl dongle (Default Values -- see below)\n");
    printf ("                rtl:dev:freq:gain:ppm:bw:sq:vol for rtl dongle (see below)\n");
+   printf ("                rtltcp:host:port:freq:gain:ppm:bw:sq:vol for rtl dongle on an rtl_tcp server (see below)\n");
    printf ("                tcp for tcp client SDR++/GNURadio Companion/Other (Port 7355)\n");
    printf ("                tcp:192.168.7.5:7355 for custom address and port \n");
    printf ("                filename.bin for OP25/FME capture bin files\n");
@@ -1485,6 +1504,11 @@
    printf ("  vol  <num>    RTL-SDR Sample 'Volume' Multiplier (default = 2)(1,2,3)\n");
    printf (" Example: dsd-fme -fs -i rtl -C cap_plus_channel.csv -T\n");
    printf (" Example: dsd-fme -fp -i rtl:0:851.375M:22:-2:24:0:2\n");
+   printf (" Usage: rtltcp:host:port:freq:gain:ppm:bw:sq:vol\n");
+   printf ("  host <name>   rtl_tcp Server Hostname or IP Address (default = localhost)\n");
+   printf ("  port <num>    rtl_tcp Server Port (default = 1234)\n");
+   printf ("  freq, gain, ppm, bw, sq, vol as above\n");
+   printf (" Example: dsd-fme -fs -i rtltcp:192.168.1.10:1234:450M:26:-2:8 -C connect_plus_chan.csv -T\n");
    printf ("\n");
    printf ("Decoder options:\n");
    printf ("  -fa           Auto Detection\n");
@@ -1550,10 +1574,19 @@
    printf ("                 -H '736B9A9C5645288B 243AD5CB8701EF8A' \n");
    printf ("                 -H '20029736A5D91042 C923EB0697484433 005EFC58A1905195 E28E9C7836AA2DB8' \n");
    printf ("\n");
-   printf ("  -H <hex>      Manually Enter AES-128, AES-256, or Kirisun-256 Hex Key (see example below)\n");
+   printf ("  -H <hex>      Manually Enter AES-128, AES-256, or Kirisun 128 or 256 Hex Key (see example below)\n");
    printf ("                 Encapulate in Single Quotation Marks; Space every 16 chars.\n");
    printf ("                 -H '736B9A9C5645288B 243AD5CB8701EF8A' \n");
    printf ("                 -H '20029736A5D91042 C923EB0697484433 005EFC58A1905195 E28E9C7836AA2DB8' \n");
+   printf ("\n");
+   printf ("  -H <hex>      Manually Enter Caltta 10/32/64 Char Basic Privacy Hex Key (see example below)\n");
+   printf ("                 -H C:40:1234567890 \n");
+   printf ("                 -H C:128:736B9A9C5645288B243AD5CB8701EF8A' \n");
+   printf ("                 -H C:256:20029736A5D91042C923EB0697484433005EFC58A1905195E28E9C7836AA2DB8' \n");
+   printf ("\n");
+   printf ("  -H <hex>      Manually Enter Hytera OTA Encryption 32 Char Hex Key (see example below)\n");
+   printf ("                 -H O:0:0 Skip Encrypted Signalling, force pseudo call info, and check DMRA EP Late Entry IV.\n");
+   printf ("                 -H O:128:17bfe59b29a06136fb7d3811fd1a4904 for 128-bit RC4 OTA Key Setup\n");
    printf ("\n");
    printf ("  -R <dec>      Manually Enter dPMR or NXDN EHR Scrambler Key Value (Decimal Value)\n");
    printf ("                 \n");
@@ -1587,10 +1620,14 @@
    printf ("                 \n");
    printf ("  -A <hex>      Manually Enter and Enforce Anytone 16-bit BP Key Value (DMR) (Hex Value) \n");
    printf ("                 \n");
-   printf ("  -$ <string>   Enter RAS Password 6-24 Char Key Value (DMR) (String Value) \n");
+   printf ("  -$ <string>   Enter RAS Password 6-24 Char Key Value (DMR) (a-z A-Z, 0-9, $ # _ -) \n");
    printf ("                 -$  Password123\n");
    printf ("                 \n");
-   printf ("  -y <hex>      Enter RAS 56-bit Effective Key Value (DMR) (14 Hex Value) \n");
+   printf ("                   Special Use Cases involving # and $, use parenthesis and put \\ in front of all $ signs\n");
+   printf ("                    -$ \"######\"\n");
+   printf ("                    -$ \"\\$\\$\\$\\$\\$\\$\"\n");
+   printf ("                 \n");
+   printf ("  -y <hex>      Enter RAS 56-bit Effective Key Value (DMR) (14 Char Hex Value) \n");
    printf ("                 -y  6DF241BC4AE2EC\n");
    printf ("                 \n");
    printf ("  -, <string>   Manually Enter and Enforce Auctus A6 (GoComm) 8 Char Key Value (DMR) (String Value) \n");
@@ -1609,6 +1646,8 @@
    printf ("                    -S 49:ED0AED4AED4AED4A\n");
    printf ("                  For Example, Baofeng 49-bit Keystream for 56-bit Custom Encryption as:\n");
    printf ("                    -S 49:11AA22BB33CC44\n");
+   printf ("                  For Example, Caltta 40-bit Keystream w/ optional 7-bit discard as:\n");
+   printf ("                    -S 40:1234567890:7\n");
    printf ("                 \n");
    printf ("  -k <file>     Import Key List from csv file (Decimal Format) -- Lower Case 'k'.\n");
    printf ("                  Only supports NXDN, DMR Basic Privacy (decimal value). \n");
@@ -1639,7 +1678,7 @@
    printf ("  -p            Disable Tune to Private Calls (DMR TIII, P25, NXDN Type-C and Type-D)\n");
    printf ("  -E            Disable Tune to Group Calls (DMR TIII, Con+, Cap+, P25, NXDN Type-C, and Type-D)\n");
    printf ("  -e            Enable Tune to Data Calls (DMR TIII, Cap+, NXDN Type-C)\n");
-   printf ("                 (NOTE: No Clear Distinction between Cap+ Private Voice Calls and Data Calls -- Both enabled with Data Calls \n");
+   printf ("                 (NOTE: No Clear Distinction between Cap+ Private Voice Calls and Data Calls -- Both enabled with Data Calls) \n");
    printf ("  -I <dec>      Specify TG to Hold During Trunking (DMR, P25, NXDN Type-C Trunking)\n");
    printf ("  -U <port>     Enable RIGCTL/TCP; Set TCP Port for RIGCTL. (4532 on SDR++)\n");
    printf ("  -B <Hertz>    Set RIGCTL Setmod Bandwidth in Hertz (0 - default - OFF)\n");
@@ -2033,7 +2072,7 @@
 
          //get user Kenwood DMR Scrambler Key and Force Its application
          case '9':
-           ken_dmr_scrambler_keystream_creation(&state, optarg);
+           ken_dmr_scrambler_keystream_forced(&state, optarg);
            break;
 
          //get user Anytone BP Key and Force Its application
@@ -2271,6 +2310,7 @@
          case 'R':
            sscanf (optarg, "%lld", &state.R);
            if (state.R > 0x7FFF) state.R = 0x7FFF;
+           state.RR = state.R;
            //disable keyloader in case user tries to use this and it at the same time
            state.keyloader = 0;
            fprintf (stderr, "NXDN Scrambler Key set to: %05lld; \n", state.R);
@@ -2284,32 +2324,48 @@
           break;
  
          case 'H':
-           //new handling for 10/32/64 Char Key
- 
-           strncpy(opts.szNumbers, optarg, 1023);
-           opts.szNumbers[1023] = '\0';
-           state.K1 = strtoull (opts.szNumbers, &pEnd, 16);
-           state.K2 = strtoull (pEnd, &pEnd, 16);
-           state.K3 = strtoull (pEnd, &pEnd, 16);
-           state.K4 = strtoull (pEnd, &pEnd, 16);
-           fprintf (stderr, "Hytera40/128/256 BP or AES128/256 Key = %016llX %016llX %016llX %016llX\n", state.K1, state.K2, state.K3, state.K4);
-           opts.dmr_mute_encL = 0;
-           opts.dmr_mute_encR = 0;
-           if (state.K1 == 0 && state.K2 == 0 && state.K3 == 0 && state.K4 == 0)
+           //check for caltta bp key load
+           if (optarg[0] == 'C' && optarg[1] == ':')
            {
-             opts.dmr_mute_encL = 1;
-             opts.dmr_mute_encR = 1;
+            caltta_bp_keystream_creation(&state, optarg+2);
            }
-           state.H = state.K1; //shim still required?
-           //load the AES keys into a seperate handler
-           state.A1[0] = state.A1[1] = state.K1;
-           state.A2[0] = state.A2[1] = state.K2;
-           state.A3[0] = state.A3[1] = state.K3;
-           state.A4[0] = state.A4[1] = state.K4;
-           //disable keyloader function
-           state.keyloader = 0;
-           //signal an aes key is loaded into each slot -- if no value presented, then this won't matter anyways
-           state.aes_key_loaded[0] = state.aes_key_loaded[1] = 1;
+           //check for Hytera OTA key load
+           else if (optarg[0] == 'O' && optarg[1] == ':')
+           {
+            hytera_ota_keystream_setup(&state, optarg+2);
+           }
+           else
+           {
+            strncpy(opts.szNumbers, optarg, 1023);
+            opts.szNumbers[1023] = '\0';
+            state.K1 = strtoull (opts.szNumbers, &pEnd, 16);
+            state.K2 = strtoull (pEnd, &pEnd, 16);
+            state.K3 = strtoull (pEnd, &pEnd, 16);
+            state.K4 = strtoull (pEnd, &pEnd, 16);
+            if (state.K2 == 0 && state.K3 == 0 && state.K4 == 0)
+              fprintf (stderr, "Hytera BP 40-bit Key: %010llX\n", state.K1);
+            else if (state.K2 != 0 && state.K3 == 0 && state.K4 == 0)
+              fprintf (stderr, "Multi 128-bit Key: %016llX%016llX\n", state.K1, state.K2);
+            else
+              fprintf (stderr, "Multi 256-bit Key: %016llX%016llX%016llX%016llX\n", state.K1, state.K2, state.K3, state.K4);
+            opts.dmr_mute_encL = 0;
+            opts.dmr_mute_encR = 0;
+            if (state.K1 == 0 && state.K2 == 0 && state.K3 == 0 && state.K4 == 0)
+            {
+              opts.dmr_mute_encL = 1;
+              opts.dmr_mute_encR = 1;
+            }
+            state.H = state.K1; //shim still required?
+            //load the AES keys into a seperate handler
+            state.A1[0] = state.A1[1] = state.K1;
+            state.A2[0] = state.A2[1] = state.K2;
+            state.A3[0] = state.A3[1] = state.K3;
+            state.A4[0] = state.A4[1] = state.K4;
+            //disable keyloader function
+            state.keyloader = 0;
+            //signal an aes key is loaded into each slot -- if no value presented, then this won't matter anyways
+            state.aes_key_loaded[0] = state.aes_key_loaded[1] = 1;
+           }
            break;
  
          case '4':
@@ -3259,12 +3315,14 @@
  
      if((strncmp(opts.audio_in_dev, "rtl", 3) == 0)) //rtl dongle input
      {
+
        uint8_t rtl_ok = 0;
+       #ifdef USE_RTLSDR
+
        //use to list out all detected RTL dongles
        char vendor[256], product[256], serial[256], userdev[256];
        int device_count = 0;
  
-       #ifdef USE_RTLSDR
        fprintf (stderr, "RTL Input: ");
        char * curr;
  
@@ -3272,9 +3330,24 @@
        if (curr != NULL) ; //continue
        else goto RTLEND; //end early with preset values
  
-       curr = strtok(NULL, ":"); //rtl device number "-D"
-       if (curr != NULL) opts.rtl_dev_index = atoi (curr);
-       else goto RTLEND;
+       if (strcmp (curr, "rtltcp") == 0) //rtl_tcp server instead of a local dongle
+       {
+         opts.rtltcp_enabled = 1;
+
+         curr = strtok(NULL, ":"); //rtl_tcp hostname
+         if (curr != NULL) snprintf (opts.rtltcp_hostname, sizeof(opts.rtltcp_hostname), "%s", curr);
+         else goto RTLEND;
+
+         curr = strtok(NULL, ":"); //rtl_tcp port
+         if (curr != NULL) opts.rtltcp_portno = atoi (curr);
+         else goto RTLEND;
+       }
+       else
+       {
+         curr = strtok(NULL, ":"); //rtl device number "-D"
+         if (curr != NULL) opts.rtl_dev_index = atoi (curr);
+         else goto RTLEND;
+       }
  
        curr = strtok(NULL, ":"); //rtl freq "-c"
        if (curr != NULL) opts.rtlsdr_center_freq = (uint32_t)atofs(curr);
@@ -3317,6 +3390,8 @@
  
        RTLEND:
  
+       if (opts.rtltcp_enabled == 1) goto RTLTCPEND; //no local dongle to look for
+
        device_count = rtlsdr_get_device_count();
        if (!device_count)
        {
@@ -3344,10 +3419,15 @@
  
        }
  
+       RTLTCPEND:
+
        if (opts.rtl_volume_multiplier > 3 || opts.rtl_volume_multiplier < 0)
          opts.rtl_volume_multiplier = 1; //I wonder if you could flip polarity by using -1
  
-       fprintf (stderr, "Dev %d ", opts.rtl_dev_index);
+       if (opts.rtltcp_enabled == 1)
+         fprintf (stderr, "rtl_tcp %s:%d ", opts.rtltcp_hostname, opts.rtltcp_portno);
+       else
+         fprintf (stderr, "Dev %d ", opts.rtl_dev_index);
        fprintf (stderr, "Freq %d ", opts.rtlsdr_center_freq);
        fprintf (stderr, "Gain %d ", opts.rtl_gain_value);
        fprintf (stderr, "PPM %d ", opts.rtlsdr_ppm_error);
@@ -3374,7 +3454,6 @@
          sprintf (opts.audio_in_dev, "%s", "pulse");
          opts.audio_in_type = 0;
        }
-       UNUSED(vendor); UNUSED(product); UNUSED(serial); UNUSED(userdev); UNUSED(device_count);
        #endif
      }
  

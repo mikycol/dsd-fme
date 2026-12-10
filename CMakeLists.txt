@@ -81,9 +81,9 @@ if (TYPED)
     add_definitions(-DTYPE_D_DECODE)
 endif ()
 
-#use cmake option -DDCR=OFF to disable Japanese DCR (NXDN Variant) Decoding (enabled by default)
+#use cmake option -DDCR=OFF to disable Japanese DCR (NXDN Variant) Decoding (disabled by default due to lich code sharing)
 option(DCR
-    "Build with Japanese DCR (NXDN Variant) Decoding Enabled" ON)
+    "Build with Japanese DCR (NXDN Variant) Decoding Enabled" OFF)
 if (DCR)
     add_definitions(-DJPNDCR_DECODE)
 endif ()
@@ -134,6 +134,7 @@ FILE(GLOB HEADERS include/*.h include/*.hpp)
 
 if(NOT RTLSDR_FOUND)
     list(REMOVE_ITEM SRCS ${CMAKE_CURRENT_SOURCE_DIR}/src/rtl_sdr_fm.cpp)
+    list(REMOVE_ITEM SRCS ${CMAKE_CURRENT_SOURCE_DIR}/src/rtl_sdr_tcp.c)
 endif(NOT RTLSDR_FOUND)
 
 configure_file("src/git_ver.c.in" "${CMAKE_CURRENT_BINARY_DIR}/git_ver.c" @ONLY)

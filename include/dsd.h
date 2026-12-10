@@ -372,6 +372,9 @@ typedef struct
   int rtl_bandwidth;
   int rtl_started;
   long int rtl_rms;
+  int rtltcp_enabled;
+  char rtltcp_hostname[1024];
+  int rtltcp_portno;
   int monitor_input_audio;
   int analog_only;
   int pulse_raw_rate_in;
@@ -878,7 +881,8 @@ typedef struct
   #define EDACS_IS_FLEET_CALL   0x200
 
   //trunking group and lcn freq list
-  long int trunk_lcn_freq[26]; //max number on an EDACS system, should be enough on DMR too hopefully
+  #define LCN_MAX 200
+  long int trunk_lcn_freq[LCN_MAX];
   long int trunk_chan_map[0xFFFF]; //NXDN - 10 bit; P25 - 16 bit; DMR up to 12 bit (standard TIII)
   groupinfo * group_array;
   unsigned int group_tally; //tally number of groups imported from CSV file for referencing later
@@ -931,6 +935,20 @@ typedef struct
   unsigned long long int ras_effective_key;
   int ras_permutation_order[104];
   uint8_t dmr_is_ras; //indicate a partial or complete RAS enabled system
+
+  //Hytera OTA Key Variables
+  // #define DEBUG_HOTA
+  uint8_t hota_enc_check;
+  uint8_t hota_key_loaded;
+  uint8_t dmr_is_hota;
+  int hota_bit_shift;
+  int hota_byte_shifts[12];
+  uint8_t hota_rc4_key[16];
+  uint8_t hota_rc4_ks[80];
+  uint8_t hota_lc_ctx[2][4];
+  uint8_t hota_ctx_ok[2];
+  int hota_sbrc_idx1[2];
+  int hota_sbrc_idx2[2];
 
   //Bitmap Filtering Options
   int audio_smoothing;
@@ -1018,6 +1036,7 @@ typedef struct
   //generic ks
   int straight_ks;
   int straight_mod;
+  int straight_discard;
 
   uint8_t static_ks_bits[2][882];
   int static_ks_counter[2];
@@ -1214,7 +1233,6 @@ void printFrameInfo (dsd_opts * opts, dsd_state * state);
 void processFrame (dsd_opts * opts, dsd_state * state);
 void printFrameSync (dsd_opts * opts, dsd_state * state, char *frametype, int offset, char *modulation);
 int getFrameSync (dsd_opts * opts, dsd_state * state);
-int comp (const void *a, const void *b);
 void noCarrier (dsd_opts * opts, dsd_state * state);
 void initOpts (dsd_opts * opts);
 void initState (dsd_state * state);
@@ -1375,6 +1393,7 @@ void BPTCDeInterleaveDMRData(uint8_t * Input, uint8_t * Output);
 uint32_t BPTC_196x96_Extract_Data(uint8_t InputDeInteleavedData[196], uint8_t DMRDataExtracted[96], uint8_t R[3], uint8_t * is_ras);
 uint32_t BPTC_128x77_Extract_Data(uint8_t InputDataMatrix[8][16], uint8_t DMRDataExtracted[77]);
 uint32_t BPTC_16x2_Extract_Data(uint8_t InputInterleavedData[32], uint8_t DMRDataExtracted[32], uint32_t ParityCheckTypeOdd);
+uint32_t BPTC_128x77_Check_Errors(uint8_t InputDataMatrix[8][16]);
 
 //Reed Solomon DMR functions
 void rs_16_13_encode(uint8_t * input);
@@ -1455,6 +1474,7 @@ void p25_decode_extended_address(dsd_opts * opts, dsd_state * state, uint8_t * i
 void p25_decode_pdu_trunking(dsd_opts * opts, dsd_state * state, uint8_t * mpdu_byte);
 void p25_decode_pdu_header(dsd_opts * opts, dsd_state * state, uint8_t * input);
 void p25_decode_pdu_data(dsd_opts * opts, dsd_state * state, uint8_t * input, int len);
+void p25_decode_otar(dsd_opts * opts, dsd_state * state, uint8_t * input, int len);
 void p25_decode_rsp(uint8_t C, uint8_t T, uint8_t S, char * rsp_string);
 void p25_decode_sap(uint8_t SAP, char * sap_string);
 
@@ -1513,6 +1533,11 @@ void LFSRP(dsd_state * state);
 void LFSRN (char * BufferIn, char * BufferOut, dsd_state * state);
 void LFSR64(dsd_state * state);
 
+//IV Reversals using LFSR tap +1 arrangements
+uint64_t reverse_lfsr_32a_to_len(uint8_t * iv, int16_t len);
+uint64_t reverse_lfsr_32d_to_len(uint8_t * iv, int16_t len);
+uint64_t reverse_lfsr_64_to_len(dsd_opts * opts, uint8_t * iv, int16_t len);
+
 void Hamming_7_4_init();
 void Hamming_7_4_encode(unsigned char *origBits, unsigned char *encodedBits);
 bool Hamming_7_4_decode(unsigned char *rxBits);
@@ -1563,6 +1588,7 @@ void process_FACCH_MAC_PDU (dsd_opts * opts, dsd_state * state, int payload[156]
 
 //P25 Channel to Frequency
 long int process_channel_to_freq (dsd_opts * opts, dsd_state * state, int channel);
+void cc_scc_freq_stash(dsd_state * state, long int freq);
 
 //P25 CRC Functions
 int crc16_lb_bridge (int payload[190], int len);
@@ -1595,8 +1621,7 @@ int UDPBind (char *hostname, int portno);
 
 //EDACS
 void edacs(dsd_opts * opts, dsd_state * state);
-unsigned long long int edacs_bch (unsigned long long int message);
-void eot_cc(dsd_opts * opts, dsd_state * state); //end of TX return to CC
+void eot_cc(dsd_opts * opts, dsd_state * state);
 
 //Generic Tuning Functions
 void return_to_cc (dsd_opts * opts, dsd_state * state);
@@ -1654,30 +1679,32 @@ void aes_cbc_bytewise_payload_crypt (uint8_t * iv, uint8_t * key, uint8_t * in, 
 void aes_cfb_bytewise_payload_crypt (uint8_t * iv, uint8_t * key, uint8_t * in, uint8_t * out, int type, int nblocks, int de);
 void aes_ctr_bytewise_payload_crypt (uint8_t * iv, uint8_t * key, uint8_t * payload, int type);
 void aes_ctr_bitwise_payload_crypt (uint8_t * iv, uint8_t * key, uint8_t * payload, int type);
+uint8_t aes_key_unwrap_setup (dsd_state * state, uint16_t key_id, uint8_t * payload, uint8_t * output_bytes);
 
 //Tytera / Retevis / Anytone / Kenwood / Vertex / Baofeng / Misc DMR Encryption Modes
 void tyt16_ambe2_codeword_keystream(dsd_state * state, char ambe_fr[4][24], int fnum);
 void tyt_ep_aes_keystream_creation(dsd_state * state, char * input);
 void tyt_ap_pc4_keystream_creation(dsd_state * state, char * input);
 void retevis_rc2_keystream_creation(dsd_state *state, char *input);
-void ken_dmr_scrambler_keystream_creation(dsd_state * state, char * input);
+void ken_dmr_scrambler_keystream_forced(dsd_state * state, char * input);
+void ken_dmr_scrambler_keystream_creation(dsd_state * state, unsigned long long int key);
 void anytone_bp_keystream_creation(dsd_state * state, char * input);
 void baofeng_ap_pc5_keystream_creation(dsd_state *state, char *input);
 void csi72_ambe2_codeword_keystream(dsd_state * state, char ambe_fr[4][24]);
 void straight_mod_xor_keystream_creation(dsd_state * state, char * input);
+void caltta_bp_keystream_creation(dsd_state * state, char * input);
 void auctus_keystream_creation(dsd_state * state, char * input);
 void vertex_keystream_setup(dsd_state * state, char * input);
 void vertex_40_keystream_creation(dsd_state * state, unsigned long long int key_value);
 void vertex_256_keystream_creation(dsd_state * state, char * key_string);
 void vtx256_ambe2_interleave_inversion(char ambe_fr[4][24]);
 
-//Kirisun
+//Kirisun LFSR and General Keystream Creator
 uint32_t kirisun_lfsr(unsigned long long int mi);
-void kirisun_adv_keystream_creation(dsd_state *state);
-void kirisun_uni_keystream_creation(dsd_state *state);
+void kirisun_keystream_creation(dsd_state * state);
 
 //Hytera Enhanced
-void hytera_enhanced_rc4_setup(dsd_opts * opts, dsd_state * state, unsigned long long int key_value, unsigned long long int mi_value);
+void hytera_enhanced_rc4_setup(dsd_opts * opts, dsd_state * state, unsigned long long int key_value, unsigned long long int mi_value, int len);
 unsigned long long int hytera_lfsr(uint8_t * mi, uint8_t * taps, uint8_t len);
 void hytera_enhanced_alg_refresh(dsd_state * state);
 
@@ -1685,6 +1712,21 @@ void hytera_enhanced_alg_refresh(dsd_state * state);
 uint32_t ras_mac_calculator(dsd_state * state, uint8_t * input, int input_len, int type);
 void ras_effective_key_creation(dsd_state * state, char * input);
 void ras_permute_order(uint32_t seed, int * order);
+void capmax_ras_check(dsd_state * state, uint8_t * input);
+
+//Hytera OTA Encryption
+void hytera_ota_keystream_setup(dsd_state * state, char * input);
+void hytera_ota_decrypt_bptc_96(dsd_state * state, uint8_t * input, uint8_t type);
+void hytera_ota_decrypt_emb_lc(dsd_state * state, uint8_t input[8][16]);
+void hytera_ota_search_emb_lc(dsd_state * state, uint8_t input[8][16], uint32_t len);
+void hytera_ota_decrypt_sb_rc(dsd_state * state, uint8_t * input);
+void hytera_ota_search_sb_rc(dsd_state * state, uint8_t * input, int ptype);
+void hytera_create_lc_ctx(dsd_state * state, uint8_t * input);
+void hytera_ota_unit_testing(dsd_state * state);
+
+//Hytera Decryption for Data Blocks
+uint8_t hytera_bp_data_decrypt(dsd_state * state, uint8_t * input, int len);
+uint8_t hytera_ep_data_decrypt(dsd_opts * opts, dsd_state * state, uint8_t * input, int len);
 
 //LFSR to expand either a DMR 32-bit or P25/NXDN 64-bit MI into a 128-bit IV for AES
 void lfsr_32_to_128(uint8_t * iv);
@@ -1707,6 +1749,21 @@ void rtlsdr_sighandler();
 void rtl_dev_tune(dsd_opts * opts, long int frequency);
 long int rtl_return_rms();
 void rtl_clean_queue();
+
+//rtl_tcp client (rtl_sdr_tcp.c)
+int rtltcp_open(const char *hostname, int portno);
+int rtlsdr_or_tcp_close(rtlsdr_dev_t *dev);
+int rtlsdr_or_tcp_read_async(rtlsdr_dev_t *dev, rtlsdr_read_async_cb_t cb, void *ctx, uint32_t buf_num, uint32_t buf_len);
+int rtlsdr_or_tcp_cancel_async(rtlsdr_dev_t *dev);
+int rtlsdr_or_tcp_reset_buffer(rtlsdr_dev_t *dev);
+int rtlsdr_or_tcp_get_tuner_gains(rtlsdr_dev_t *dev, int *gains);
+int rtlsdr_or_tcp_set_center_freq(rtlsdr_dev_t *dev, uint32_t freq);
+int rtlsdr_or_tcp_set_sample_rate(rtlsdr_dev_t *dev, uint32_t rate);
+int rtlsdr_or_tcp_set_direct_sampling(rtlsdr_dev_t *dev, int on);
+int rtlsdr_or_tcp_set_offset_tuning(rtlsdr_dev_t *dev, int on);
+int rtlsdr_or_tcp_set_tuner_gain_mode(rtlsdr_dev_t *dev, int manual);
+int rtlsdr_or_tcp_set_tuner_gain(rtlsdr_dev_t *dev, int gain);
+int rtlsdr_or_tcp_set_freq_correction(rtlsdr_dev_t *dev, int ppm);
 #endif
 
 
