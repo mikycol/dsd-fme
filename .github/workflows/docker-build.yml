@@ -1,0 +1,103 @@
+name: Build and Publish Docker Image
+
+on:
+  push:
+    branches:
+      - audio_work
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dsd-fme-docker-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/audio_work'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Build Docker image
+        run: |
+          docker build \
+            --platform linux/amd64 \
+            --pull \
+            --tag dsd-fme:build \
+            .
+
+      - name: Test Docker image
+        run: |
+          docker run --rm \
+            --entrypoint /bin/sh \
+            dsd-fme:build \
+            -ec '
+              test -x /usr/local/bin/dsd-fme
+              ldd /usr/local/bin/dsd-fme > /tmp/ldd.txt
+              cat /tmp/ldd.txt
+              if grep -q "not found" /tmp/ldd.txt; then
+                exit 1
+              fi
+            '
+
+      - name: Generate production timestamp
+        id: version
+        env:
+          TZ: Europe/Rome
+        run: |
+          printf 'timestamp=%s\n' \
+            "$(date +'%Y%m%d-%H%M%S')" \
+            >> "$GITHUB_OUTPUT"
+
+      - name: Login to private registry
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ secrets.REGISTRY_HOST }}
+          username: ${{ secrets.REGISTRY_USERNAME }}
+          password: ${{ secrets.REGISTRY_PASSWORD }}
+          logout: true
+
+      - name: Tag Docker image
+        env:
+          REGISTRY_HOST: ${{ secrets.REGISTRY_HOST }}
+          VERSION: ${{ steps.version.outputs.timestamp }}
+        run: |
+          docker tag dsd-fme:build \
+            "$REGISTRY_HOST/dsd-fme:$VERSION"
+
+          docker tag dsd-fme:build \
+            "$REGISTRY_HOST/dsd-fme:latest"
+
+      - name: Publish versioned image
+        env:
+          REGISTRY_HOST: ${{ secrets.REGISTRY_HOST }}
+          VERSION: ${{ steps.version.outputs.timestamp }}
+        run: |
+          docker push "$REGISTRY_HOST/dsd-fme:$VERSION"
+
+      - name: Publish latest image
+        env:
+          REGISTRY_HOST: ${{ secrets.REGISTRY_HOST }}
+        run: |
+          docker push "$REGISTRY_HOST/dsd-fme:latest"
+
+      - name: Build summary
+        env:
+          VERSION: ${{ steps.version.outputs.timestamp }}
+        run: |
+          printf '## Docker Build Completed\n' >> "$GITHUB_STEP_SUMMARY"
+          printf '\n- Image: dsd-fme\n' >> "$GITHUB_STEP_SUMMARY"
+          printf -- '- Version: %s\n' "$VERSION" >> "$GITHUB_STEP_SUMMARY"
+          printf -- '- Tag: latest\n' >> "$GITHUB_STEP_SUMMARY"
+          printf -- '- Platform: linux/amd64\n' >> "$GITHUB_STEP_SUMMARY"
+          printf -- '- Commit: %s\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
