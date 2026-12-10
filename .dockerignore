@@ -1,0 +1,9 @@
+.github/
+.gitignore
+build/
+**/build/
+.env
+.env.*
+*.log
+.vscode/
+.idea/
