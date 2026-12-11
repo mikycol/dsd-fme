@@ -536,10 +536,14 @@ void dmr_embedded_gps (dsd_opts * opts, dsd_state * state, uint8_t lc_bits[])
       }
       else sprintf (state->dmr_embedded_gps[slot], "GPS: %.5lf%s%s %.5lf%s%s Unknown Pos Err", latitude, deg_glyph, latstr, longitude, deg_glyph, lonstr);
 
+      //uint32_t src = 0;
+      //if (slot == 0) src = state->lasttg;
+      //if (slot == 1) src = state->lasttgR;
+      
       uint32_t src = 0;
-      if (slot == 0) src = state->lasttg;
-      if (slot == 1) src = state->lasttgR;
-
+      if (slot == 0) src = state->lastsrc;
+      if (slot == 1) src = state->lastsrcR;
+      
       //save to event history string
       // if (state->event_history_s[slot].Event_History_Items[0].source_id == src)
         sprintf (state->event_history_s[slot].Event_History_Items[0].gps_s, "%s", state->dmr_embedded_gps[slot]);
@@ -559,8 +563,10 @@ void dmr_embedded_gps (dsd_opts * opts, dsd_state * state, uint8_t lc_bits[])
           fprintf (pFile, "%s\t", datestr );
           fprintf (pFile, "%s\t", timestr );
           fprintf (pFile, "%08d\t", src);
-          fprintf (pFile, "%.5lf\t", latitude);
-          fprintf (pFile, "%.5lf\t", longitude);
+          //fprintf (pFile, "%.5lf\t", latitude);
+          //fprintf (pFile, "%.5lf\t", longitude);
+          fprintf (pFile, "%.5lf\t", lat_sf * latitude);
+          fprintf (pFile, "%.5lf\t", lon_sf * longitude);
           fprintf (pFile, "0\t " ); //zero for velocity
           fprintf (pFile, "0\t " ); //zero for azimuth
           fprintf (pFile, "\n");
