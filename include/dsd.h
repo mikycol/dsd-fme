@@ -455,6 +455,7 @@ typedef struct
   char lcn_in_file[1024];
   char chan_in_file[1024];
   char key_in_file[1024];
+  char bandplan_file[1024];
   //end import filenames
 
   //reverse mute
@@ -832,7 +833,7 @@ typedef struct
   long int p25_cc_freq;     //cc freq from net_stat
   long int p25_vc_freq[2]; //vc freq from voice grant updates, etc
   int p25_cc_is_tdma; //flag to tell us that the P25 control channel is TDMA so we can change symbol rate when required
-
+  uint8_t p25_custom_bandplan;
 
   //experimental symbol file capture read throttle
   int symbol_throttle; //throttle speed
@@ -1654,6 +1655,7 @@ int csvLCNImport(dsd_opts * opts, dsd_state * state);
 int csvChanImport(dsd_opts * opts, dsd_state * state);
 int csvKeyImportDec(dsd_opts * opts, dsd_state * state);
 int csvKeyImportHex(dsd_opts * opts, dsd_state * state);
+int csv_bandplan_import(dsd_opts * opts, dsd_state * state);
 
 //UDP Socket Connect and UDP Socket Blaster (audio output)
 int udp_socket_connect(dsd_opts * opts, dsd_state * state);
