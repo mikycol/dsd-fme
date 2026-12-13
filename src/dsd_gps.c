@@ -139,8 +139,8 @@ void lip_protocol_decoder (dsd_opts * opts, dsd_state * state, uint8_t * input)
         fprintf (pFile, "%s\t", datestr );
         fprintf (pFile, "%s\t", timestr );
         fprintf (pFile, "%08d\t", add_hash);
-        fprintf (pFile, "%.5lf\t", latitude);
-        fprintf (pFile, "%.5lf\t", longitude);
+        fprintf (pFile, "%.5lf\t", lat_sf * latitude);
+        fprintf (pFile, "%.5lf\t", lon_sf * longitude);
         fprintf (pFile, "%d\t", vt); //speed in km/h
         fprintf (pFile, "%d\t", dt); //direction of travel
         fprintf (pFile, "\n");
