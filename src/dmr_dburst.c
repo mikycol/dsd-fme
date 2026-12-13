@@ -733,7 +733,16 @@ void dmr_data_burst_handler(dsd_opts * opts, dsd_state * state, uint8_t info[196
     usbd_st = (uint8_t)ConvertBitIntoBytes(&DMR_PDU_bits[0], 4);
     fprintf (stderr, "%s\n", KYEL);
     fprintf (stderr, " USBD - ");
-    if (usbd_st == 0) lip_protocol_decoder (opts, state, DMR_PDU_bits);
+    if (usbd_st == 0)
+    {
+      // Only decode LIP when the burst integrity has been verified.
+      // CRCCorrect may be temporarily forced to 1 for unverified RAS bursts.
+      if (IrrecoverableErrors == 0 && CRCCorrect == 1 &&
+          (is_ras == 0 || state->ras_effective_key != 0))
+        lip_protocol_decoder (opts, state, DMR_PDU_bits);
+      else
+        fprintf (stderr, "LIP discarded: invalid frame integrity; ");
+    }
     else if (usbd_st > 8) fprintf (stderr, "Manufacturer Specific Service %d ", usbd_st);
     else fprintf (stderr, "Reserved %d ", usbd_st);
   }
