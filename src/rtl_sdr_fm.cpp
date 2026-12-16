@@ -170,6 +170,8 @@ static rtl_dsp::Moments post_dc;
 static uint64_t dc_clipped=0;
 static rtl_dsp::SpectrumDiagnostics spectrum;
 static rtl_dsp::AdcMetrics adc_window;
+static bool experimental_afc=false;
+static rtl_dsp::AfcControl afc;
 
 static void report_signal_stats()
 {
@@ -209,6 +211,20 @@ static void report_spectrum_stats()
       (unsigned long long)adc_window.low_rail,(unsigned long long)adc_window.high_rail);
   }
   adc_window=rtl_dsp::AdcMetrics{};
+}
+
+static void update_experimental_afc()
+{
+  if(!experimental_afc) return;
+  const auto m=spectrum.take_center_estimate(rtl_dsp::input_rate,8000.0);
+  if(!m.windows) return;
+  const bool changed=afc.update(m);
+  experimental_rx.set_frequency_correction(afc.correction());
+  fprintf(stderr,
+    "\nRTL AFC stats: windows=%llu accepted=%d updated=%d estimate_hz=%.1f "
+    "correction_hz=%.1f concentration=%.3f snr_est_db=%.2f\n",
+    (unsigned long long)m.windows,int(m.accepted),int(changed),
+    m.hz,afc.correction(),m.concentration,m.snr_db);
 }
 
 static void report_dsp_stats()
@@ -713,14 +729,15 @@ static void *demod_thread_fn(void *arg)
     pthread_rwlock_wrlock(&d->rw);
     if(block.sequence!=last_sequence+1 || block.generation!=last_generation) {
       ++gaps; reset_demod_history(d);
-      spectrum.reset(); adc_window=rtl_dsp::AdcMetrics{};
+      spectrum.reset(); spectrum.reset_afc(); afc.reset(); adc_window=rtl_dsp::AdcMetrics{};
     }
     last_sequence=block.sequence; last_generation=block.generation;
     memcpy(d->lowpassed,block.iq.data(),block.iq.size()*sizeof(int16_t));
     d->lp_len=static_cast<int>(block.iq.size());
     if(experimental_dsp) {
       adc_window.merge(block.adc);
-      spectrum.observe(block.iq.data(),block.iq.size());
+      spectrum.observe(block.iq.data(),block.iq.size(),experimental_afc);
+      update_experimental_afc();
       fm_samples.clear();
       for(int i=0;i<d->lp_len;i+=2) {
         double sample;
@@ -1202,6 +1219,14 @@ void open_rtlsdr_stream(dsd_opts *opts)
   if(mode && strcmp(mode,"legacy")!=0 && !experimental_dsp) {
     fprintf(stderr,"DSD_RTL_DSP must be legacy or experimental\n"); exit(1);
   }
+  const char *afc_mode=getenv("DSD_RTL_AFC");
+  if(afc_mode && strcmp(afc_mode,"0")!=0 && strcmp(afc_mode,"1")!=0) {
+    fprintf(stderr,"DSD_RTL_AFC must be 0 or 1\n"); exit(1);
+  }
+  experimental_afc=afc_mode && strcmp(afc_mode,"1")==0;
+  if(experimental_afc && !experimental_dsp) {
+    fprintf(stderr,"DSD_RTL_AFC requires DSD_RTL_DSP=experimental\n"); exit(1);
+  }
   if(experimental_dsp) {
     const char *width=getenv("DSD_RTL_FILTER_HZ");
     if(width) {
@@ -1215,6 +1240,7 @@ void open_rtlsdr_stream(dsd_opts *opts)
     } else experimental_width=12500;
     rtl_bandwidth=rtl_dsp::output_rate;
     experimental_rx.configure(experimental_width);
+    fprintf(stderr,"RTL AFC: %s (digital correction only)\n",experimental_afc?"enabled":"disabled");
     fprintf(stderr,"RTL DSP: experimental; IQ filter width %d Hz; direct 48000 S/s output; floating-point FM/DC before PCM\n",experimental_width);
   } else fprintf(stderr,"RTL DSP: legacy; input BW %d Hz\n",rtl_bandwidth);
   bandwidth_multiplier=bandwidth_divisor/rtl_bandwidth;
@@ -1224,7 +1250,7 @@ void open_rtlsdr_stream(dsd_opts *opts)
   generation=0;
   post_dc=rtl_dsp::Moments{}; dc_clipped=0;
   experimental_pcm.reset();
-  spectrum.reset(); adc_window=rtl_dsp::AdcMetrics{};
+  spectrum.reset(); spectrum.reset_afc(); afc.reset(); adc_window=rtl_dsp::AdcMetrics{};
 	volume_multiplier = 1; //moved to external handling to be more dynamic
 
 	//this needs to be initted first, then we set the parameters
