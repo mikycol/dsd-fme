@@ -61,7 +61,30 @@ struct Moments {
 
 struct SignalMetrics {
   Moments input_power, filtered_power, discriminator;
-  uint64_t clipped=0;
+  uint64_t over_int16=0;
+};
+
+// Remove the block DC estimate before quantizing. This preserves the
+// discriminator's entire signed range until the final PCM conversion.
+class PcmOutput {
+  double dc=0;
+public:
+  void reset() { dc=0; }
+  double dc_estimate() const { return dc; }
+  void process(const double *samples, std::size_t count, bool remove_dc,
+               int16_t *out, Moments &post_dc, uint64_t &clipped) {
+    if(!count) return;
+    double sum=0;
+    for(std::size_t i=0;i<count;++i) sum+=samples[i];
+    dc=remove_dc ? (sum/count+9.0*dc)/10.0 : 0.0;
+    for(std::size_t i=0;i<count;++i) {
+      const double value=samples[i]-dc;
+      if(value < -32768.0 || value > 32767.0) ++clipped;
+      const double bounded=std::max(-32768.0,std::min(32767.0,value));
+      out[i]=static_cast<int16_t>(bounded);
+      post_dc.add(out[i]);
+    }
+  }
 };
 
 class Receiver {
@@ -88,7 +111,7 @@ public:
     warmup_remaining=settling_outputs;
     have_previous=false; previous_i=previous_q=0;
   }
-  bool push(float i,float q,int16_t &out) {
+  bool push(float i,float q,double &out) {
     anti_alias.push(i,q);
     if (++phase != decimation) return false;
     phase=0;
@@ -112,8 +135,8 @@ public:
     // Match legacy 12 kS/s discriminator amplitude at 48 kS/s.
     double sample=angle*(65536.0/pi);
     metrics.discriminator.add(sample);
-    if(sample < -32768.0 || sample > 32767.0) ++metrics.clipped;
-    out=static_cast<int16_t>(std::max(-32768.0,std::min(32767.0,sample)));
+    if(sample < -32768.0 || sample > 32767.0) ++metrics.over_int16;
+    out=sample;
     return true;
   }
 };
