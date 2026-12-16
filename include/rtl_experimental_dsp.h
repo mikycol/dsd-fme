@@ -87,9 +87,30 @@ public:
   }
 };
 
+// Phase-continuous digital frequency translation at the decimated rate.
+// Positive correction removes a positive input offset. No tuner writes.
+class FrequencyMixer {
+  double oi=1, oq=0, step_i=1, step_q=0, hz=0;
+public:
+  void reset() { oi=1; oq=0; set_correction(0); }
+  double correction() const { return hz; }
+  void set_correction(double value) {
+    hz=value;
+    const double angle=-2*pi*hz/output_rate;
+    step_i=std::cos(angle); step_q=std::sin(angle);
+  }
+  void apply(float &i,float &q) {
+    const double x=i*oi-q*oq, y=i*oq+q*oi;
+    const double next_i=oi*step_i-oq*step_q;
+    oq=oi*step_q+oq*step_i; oi=next_i;
+    i=float(x); q=float(y);
+  }
+};
+
 class Receiver {
   ComplexFir<513> anti_alias;
   ComplexFir<129> channel;
+  FrequencyMixer mixer;
   // Allow both FIR histories to fill before measuring phase differences.
   // 512 input intervals plus 128 decimated intervals, rounded up.
   static constexpr int settling_outputs=(512+decimation*128+decimation-1)/decimation+1;
@@ -99,6 +120,7 @@ class Receiver {
   bool have_previous=false;
   SignalMetrics metrics;
 public:
+  void set_frequency_correction(double hz) { mixer.set_correction(hz); }
   SignalMetrics take_metrics() { auto snapshot=metrics; metrics=SignalMetrics{}; return snapshot; }
   void configure(int width_hz) {
     anti_alias.configure(input_rate, 20000);
@@ -107,7 +129,7 @@ public:
     reset();
   }
   void reset() {
-    anti_alias.reset(); channel.reset(); phase=0;
+    anti_alias.reset(); channel.reset(); mixer.reset(); phase=0;
     warmup_remaining=settling_outputs;
     have_previous=false; previous_i=previous_q=0;
   }
@@ -117,6 +139,7 @@ public:
     phase=0;
     metrics.input_power.add(double(i)*i+double(q)*q);
     anti_alias.value(i,q);
+    mixer.apply(i,q);
     channel.push(i,q); channel.value(i,q);
     metrics.filtered_power.add(double(i)*i+double(q)*q);
     // Zero-filled FIR startup can have negligible amplitude and undefined
