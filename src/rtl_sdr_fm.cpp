@@ -28,6 +28,13 @@
 #include <pthread.h>
 #include <unistd.h>
 #include <queue>
+#include <deque>
+#include <vector>
+#include <atomic>
+#include <chrono>
+#include <cerrno>
+#include <utility>
+#include "rtl_experimental_dsp.h"
 #include <rtl-sdr.h>
 #include "dsd.h"
 
@@ -140,6 +147,61 @@ struct dongle_state dongle;
 struct demod_state demod;
 struct output_state output;
 struct controller_state controller;
+
+// A bounded FIFO prevents producer callbacks from replacing an unread block.
+struct RawBlock {
+  uint64_t sequence;
+  uint64_t generation;
+  std::vector<int16_t> iq;
+};
+static std::deque<RawBlock> raw_queue;
+static constexpr std::size_t raw_capacity=32;
+static constexpr std::size_t output_capacity=96000;
+static std::atomic<uint64_t> rx_blocks{0}, processed_blocks{0}, rx_pairs{0},
+  dropped_blocks{0}, dropped_pairs{0}, output_drops{0}, produced_samples{0},
+  gaps{0}, generation{0}, raw_highwater{0}, output_highwater{0};
+static bool experimental_dsp=false;
+static int experimental_width=12500;
+static rtl_dsp::Receiver experimental_rx;
+
+static void report_dsp_stats()
+{
+  fprintf(stderr,
+    "\nRTL DSP stats: rx_blocks=%llu processed_blocks=%llu rx_iq_pairs=%llu "
+    "dropped_blocks=%llu dropped_iq_pairs=%llu gaps=%llu output_samples=%llu "
+    "output_dropped=%llu raw_queue_peak=%llu output_queue_peak=%llu\n",
+    (unsigned long long)rx_blocks.load(),(unsigned long long)processed_blocks.load(),
+    (unsigned long long)rx_pairs.load(),(unsigned long long)dropped_blocks.load(),
+    (unsigned long long)dropped_pairs.load(),(unsigned long long)gaps.load(),
+    (unsigned long long)produced_samples.load(),(unsigned long long)output_drops.load(),
+    (unsigned long long)raw_highwater.load(),(unsigned long long)output_highwater.load());
+}
+
+static void reset_demod_history(struct demod_state *d)
+{
+  d->now_r=d->now_j=d->prev_index=d->pre_r=d->pre_j=0;
+  d->now_lpr=d->prev_lpr_index=d->dc_avg=0;
+  memset(d->lp_i_hist,0,sizeof(d->lp_i_hist));
+  memset(d->lp_q_hist,0,sizeof(d->lp_q_hist));
+  memset(d->droop_i_hist,0,sizeof(d->droop_i_hist));
+  memset(d->droop_q_hist,0,sizeof(d->droop_q_hist));
+  if(experimental_dsp) experimental_rx.reset();
+}
+
+// Invalidate queued samples after retuning; the worker resets history on the
+// next block and discards results belonging to the previous generation.
+static void invalidate_input()
+{
+  pthread_mutex_lock(&demod.ready_m);
+  ++generation;
+  for(const auto &b:raw_queue) { ++dropped_blocks; dropped_pairs+=b.iq.size()/2; }
+  raw_queue.clear();
+  pthread_mutex_unlock(&demod.ready_m);
+  pthread_mutex_lock(&output.ready_m);
+  output_drops+=output.queue.size();
+  std::queue<int16_t> empty; output.queue.swap(empty);
+  pthread_mutex_unlock(&output.ready_m);
+}
 
 #define safe_cond_signal(n, m) pthread_mutex_lock(m); pthread_cond_signal(n); pthread_mutex_unlock(m)
 #define safe_cond_wait(n, m) pthread_mutex_lock(m); pthread_cond_wait(n, m); pthread_mutex_unlock(m)
@@ -544,28 +606,35 @@ void full_demod(struct demod_state *d)
 
 static void rtlsdr_callback(unsigned char *buf, uint32_t len, void *ctx)
 {
-	int i;
-	struct dongle_state *s = static_cast<dongle_state*>(ctx);
-	struct demod_state *d = s->demod_target;
+  if(exitflag || !ctx) return;
+  auto *s=static_cast<dongle_state*>(ctx);
+  auto *d=s->demod_target;
+  const uint64_t gen=generation.load();
+  const uint64_t seq=++rx_blocks;
+  rx_pairs+=len/2;
+  if(len==0 || len>MAXIMUM_BUF_LENGTH || len%8!=0) {
+    ++dropped_blocks; dropped_pairs+=len/2; return;
+  }
+  if(s->mute) {
+    const uint32_t mute_len=std::min<uint32_t>(s->mute,len);
+    memset(buf,127,mute_len); s->mute-=mute_len;
+  }
+  if(!s->offset_tuning) rotate_90(buf,len);
+  RawBlock block;
+  block.sequence=seq;
+  block.generation=gen;
+  block.iq.resize(len);
+  for(uint32_t i=0;i<len;++i) block.iq[i]=int16_t(buf[i])-127;
 
-	if (exitflag) {
-		return;}
-	if (!ctx) {
-		return;}
-	if (s->mute) {
-		for (i=0; i<s->mute; i++) {
-			buf[i] = 127;}
-		s->mute = 0;
-	}
-	if (!s->offset_tuning) {
-		rotate_90(buf, len);}
-	for (i=0; i<(int)len; i++) {
-		s->buf16[i] = (int16_t)buf[i] - 127;}
-	pthread_rwlock_wrlock(&d->rw);
-	memcpy(d->lowpassed, s->buf16, 2*len);
-	d->lp_len = len;
-	pthread_rwlock_unlock(&d->rw);
-	safe_cond_signal(&d->ready, &d->ready_m);
+  pthread_mutex_lock(&d->ready_m);
+  if(raw_queue.size()>=raw_capacity || block.generation!=generation.load()) {
+    ++dropped_blocks; dropped_pairs+=len/2;
+  } else {
+    raw_queue.push_back(std::move(block));
+    if(raw_queue.size()>raw_highwater.load()) raw_highwater=raw_queue.size();
+    pthread_cond_signal(&d->ready);
+  }
+  pthread_mutex_unlock(&d->ready_m);
 }
 
 static void *dongle_thread_fn(void *arg)
@@ -577,31 +646,62 @@ static void *dongle_thread_fn(void *arg)
 
 static void *demod_thread_fn(void *arg)
 {
-	struct demod_state *d = static_cast<demod_state*>(arg);
-	struct output_state *o = d->output_target;
-	while (!exitflag) {
-		safe_cond_wait(&d->ready, &d->ready_m);
-		pthread_rwlock_wrlock(&d->rw);
-		full_demod(d);
-		pthread_rwlock_unlock(&d->rw);
-		if (d->exit_flag) {
-			exitflag = 1;
-		}
-		if (d->squelch_level && d->squelch_hits > d->conseq_squelch) {
-			d->squelch_hits = d->conseq_squelch + 1;  /* hair trigger */
-			safe_cond_signal(&controller.hop, &controller.hop_m);
-			continue;
-		}
-		pthread_rwlock_wrlock(&o->rw);
-		for (int i = 0; i < d->result_len; i++)
-		{
-			for (int j=0; j < bandwidth_multiplier; j++){
-				o->queue.push(d->result[i]);}
-		}
-		pthread_rwlock_unlock(&o->rw);
-		safe_cond_signal(&o->ready, &o->ready_m);
-	}
-	return 0;
+  auto *d=static_cast<demod_state*>(arg);
+  auto *o=d->output_target;
+  uint64_t last_sequence=0, last_generation=generation.load();
+  auto last_report=std::chrono::steady_clock::now();
+  while(!exitflag) {
+    pthread_mutex_lock(&d->ready_m);
+    while(raw_queue.empty() && !exitflag)
+      pthread_cond_wait(&d->ready,&d->ready_m);
+    if(exitflag) { pthread_mutex_unlock(&d->ready_m); break; }
+    RawBlock block=std::move(raw_queue.front()); raw_queue.pop_front();
+    pthread_mutex_unlock(&d->ready_m);
+
+    pthread_rwlock_wrlock(&d->rw);
+    if(block.sequence!=last_sequence+1 || block.generation!=last_generation) {
+      ++gaps; reset_demod_history(d);
+    }
+    last_sequence=block.sequence; last_generation=block.generation;
+    memcpy(d->lowpassed,block.iq.data(),block.iq.size()*sizeof(int16_t));
+    d->lp_len=static_cast<int>(block.iq.size());
+    if(experimental_dsp) {
+      d->result_len=0;
+      for(int i=0;i<d->lp_len;i+=2) {
+        int16_t sample;
+        if(experimental_rx.push(d->lowpassed[i],d->lowpassed[i+1],sample))
+          d->result[d->result_len++]=sample;
+      }
+      if(d->dc_block) dc_block_filter(d);
+    } else full_demod(d);
+    pthread_rwlock_unlock(&d->rw);
+    ++processed_blocks;
+
+    if(d->exit_flag) { exitflag=1; break; }
+    if(d->squelch_level && d->squelch_hits>d->conseq_squelch) {
+      d->squelch_hits=d->conseq_squelch+1;
+      safe_cond_signal(&controller.hop,&controller.hop_m);
+      continue;
+    }
+    const int multiplier=experimental_dsp?1:bandwidth_multiplier;
+    const std::size_t count=std::size_t(d->result_len)*multiplier;
+    produced_samples+=count;
+    pthread_mutex_lock(&o->ready_m);
+    if(block.generation!=generation.load() || o->queue.size()+count>output_capacity) {
+      output_drops+=count;
+    } else {
+      for(int i=0;i<d->result_len;++i)
+        for(int j=0;j<multiplier;++j) o->queue.push(d->result[i]);
+      if(o->queue.size()>output_highwater.load()) output_highwater=o->queue.size();
+      pthread_cond_signal(&o->ready);
+    }
+    pthread_mutex_unlock(&o->ready_m);
+    auto now=std::chrono::steady_clock::now();
+    if(now-last_report>=std::chrono::seconds(10)) {
+      report_dsp_stats(); last_report=now;
+    }
+  }
+  return 0;
 }
 
 int nearest_gain(rtlsdr_dev_t *dev, int target_gain)
@@ -813,6 +913,7 @@ static void *controller_thread_fn(void *arg)
 		optimal_settings(s->freqs[s->freq_now], demod.rate_in);
 		rtlsdr_or_tcp_set_center_freq(dongle.dev, dongle.freq);
 		dongle.mute = BUFFER_DUMP;
+		invalidate_input();
 	}
 	return 0;
 }
@@ -1017,6 +1118,7 @@ static void *socket_thread_fn(void *arg) {
 			dongle.freq = new_freq;
 			optimal_settings(new_freq, demod.rate_in);
 			rtlsdr_or_tcp_set_center_freq(dongle.dev, dongle.freq);
+			invalidate_input();
 			fprintf (stderr, "\nTuning to: %d [Hz] \n", new_freq);
 		}
 
@@ -1037,8 +1139,32 @@ void rtlsdr_sighandler()
 void open_rtlsdr_stream(dsd_opts *opts)
 {
   int r;
-	rtl_bandwidth =  opts->rtl_bandwidth * 1000; //reverted back to straight value
-	bandwidth_multiplier = (bandwidth_divisor / rtl_bandwidth);
+	rtl_bandwidth = opts->rtl_bandwidth * 1000;
+  const char *mode=getenv("DSD_RTL_DSP");
+  experimental_dsp=mode && strcmp(mode,"experimental")==0;
+  if(mode && strcmp(mode,"legacy")!=0 && !experimental_dsp) {
+    fprintf(stderr,"DSD_RTL_DSP must be legacy or experimental\n"); exit(1);
+  }
+  if(experimental_dsp) {
+    const char *width=getenv("DSD_RTL_FILTER_HZ");
+    if(width) {
+      char *end=nullptr; errno=0;
+      long value=strtol(width,&end,10);
+      if(errno || end==width || *end || value<4000 || value>24000) {
+        fprintf(stderr,"DSD_RTL_FILTER_HZ must be an integer from 4000 to 24000\n");
+        exit(1);
+      }
+      experimental_width=int(value);
+    } else experimental_width=12500;
+    rtl_bandwidth=rtl_dsp::output_rate;
+    experimental_rx.configure(experimental_width);
+    fprintf(stderr,"RTL DSP: experimental; IQ filter width %d Hz; direct 48000 S/s output\n",experimental_width);
+  } else fprintf(stderr,"RTL DSP: legacy; input BW %d Hz\n",rtl_bandwidth);
+  bandwidth_multiplier=bandwidth_divisor/rtl_bandwidth;
+  raw_queue.clear();
+  rx_blocks=processed_blocks=rx_pairs=dropped_blocks=dropped_pairs=0;
+  output_drops=produced_samples=gaps=raw_highwater=output_highwater=0;
+  generation=0;
 	volume_multiplier = 1; //moved to external handling to be more dynamic
 
 	//this needs to be initted first, then we set the parameters
@@ -1050,6 +1176,9 @@ void open_rtlsdr_stream(dsd_opts *opts)
 	else if (opts->analog_only == 1)
 		demod_init_analog(&demod);
 	else demod_init(&demod);
+  if(experimental_dsp) {
+    demod.downsample_passes=0; demod.post_downsample=1;
+  }
   output_init(&output);
   controller_init(&controller);
 
@@ -1136,6 +1265,11 @@ void cleanup_rtlsdr_stream()
   pthread_join(dongle.thread, NULL);
   safe_cond_signal(&demod.ready, &demod.ready_m);
   pthread_join(demod.thread, NULL);
+  pthread_mutex_lock(&demod.ready_m);
+  for(const auto &b:raw_queue) { ++dropped_blocks; dropped_pairs+=b.iq.size()/2; }
+  raw_queue.clear();
+  pthread_mutex_unlock(&demod.ready_m);
+  report_dsp_stats();
   safe_cond_signal(&output.ready, &output.ready_m);
   safe_cond_signal(&controller.hop, &controller.hop_m);
   pthread_join(controller.thread, NULL);
@@ -1217,25 +1351,18 @@ int get_rtlsdr_sample(int16_t *sample, dsd_opts * opts, dsd_state * state)
 		// fprintf (stderr, "\n AGC Set; \n");
 	}
 
-	while (output.queue.empty())
-	{
-		struct timespec ts;
-		clock_gettime(CLOCK_REALTIME, &ts);
-		ts.tv_nsec += 10e6;
-
-		pthread_mutex_lock(&output.ready_m);
-		pthread_cond_timedwait(&output.ready, &output.ready_m, &ts);
-		pthread_mutex_unlock(&output.ready_m);
-
-		if (exitflag)
-		{
-			return -1;
-		}
-	}
-	pthread_rwlock_wrlock(&output.rw);
-	*sample = output.queue.front() * volume_multiplier;
-	output.queue.pop();
-	pthread_rwlock_unlock(&output.rw);
+  pthread_mutex_lock(&output.ready_m);
+  while(output.queue.empty() && !exitflag) {
+    struct timespec ts;
+    clock_gettime(CLOCK_REALTIME,&ts);
+    ts.tv_nsec+=10000000;
+    if(ts.tv_nsec>=1000000000) { ++ts.tv_sec; ts.tv_nsec-=1000000000; }
+    pthread_cond_timedwait(&output.ready,&output.ready_m,&ts);
+  }
+  if(exitflag) { pthread_mutex_unlock(&output.ready_m); return -1; }
+  *sample=output.queue.front()*volume_multiplier;
+  output.queue.pop();
+  pthread_mutex_unlock(&output.ready_m);
 	return 0;
 }
 
@@ -1260,9 +1387,7 @@ void rtl_dev_tune(dsd_opts * opts, long int frequency)
 		else break;
 	}
 
-	pthread_rwlock_wrlock(&output.rw); //prevent possible segfault when cleaning the queue
-	rtl_clean_queue();
-	pthread_rwlock_unlock(&output.rw); //resume
+	invalidate_input();
 
 }
 
@@ -1271,7 +1396,9 @@ static long int prev_rms = 0;
 long int rtl_return_rms()
 {
 
-	long int sr = rms(demod.lowpassed, 512, 1); //change 512 to 160 if using too much CPU
+	pthread_rwlock_rdlock(&demod.rw);
+	long int sr = rms(demod.lowpassed, 512, 1);
+	pthread_rwlock_unlock(&demod.rw); //change 512 to 160 if using too much CPU
 
 	// simple 4-block IIR average for stability
 	sr = (prev_rms * 3 + sr) / 4;
@@ -1284,6 +1411,9 @@ long int rtl_return_rms()
 void rtl_clean_queue()
 {
 	//insert method to clear the entire queue to prevent sample 'lag'
-	std::queue<int16_t> empty; //create an empty queue
-	std::swap( output.queue, empty ); //swap in empty queue to effectively zero out current queue
+	pthread_mutex_lock(&output.ready_m);
+  output_drops+=output.queue.size();
+  std::queue<int16_t> empty;
+  output.queue.swap(empty);
+  pthread_mutex_unlock(&output.ready_m);
 }
