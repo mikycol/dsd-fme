@@ -211,5 +211,71 @@ int main() {
     std::printf("Synthetic tone %+d Hz: reference %.2f, experimental %.2f (PCM units)\n",
                 tone,legacy_mean,exp_mean);
   }
+  // AFC: independent synthetic signals only. Estimate the center before
+  // the channel FIR, then verify the phase-continuous correction.
+  {
+    SpectrumDiagnostics spec;
+    AfcControl control;
+    const std::size_t n=SpectrumDiagnostics::bins;
+    std::vector<int16_t> iq(2*n);
+    uint32_t rng=54321;
+    auto noise=[&rng](double amplitude) {
+      rng=rng*1664525u+1013904223u;
+      return amplitude*(2.0*double(rng>>8)/16777216.0-1.0);
+    };
+    auto estimate=[&](double f1,double f2,double amplitude,double second,double noise_amp) {
+      for(int w=0;w<8;++w) {
+        for(std::size_t k=0;k<n;++k) {
+          const double t=double(w*n+k)/input_rate;
+          const double a=2*pi*f1*t,b=2*pi*f2*t;
+          iq[2*k]=int16_t(std::round(amplitude*std::cos(a)+second*std::cos(b)+noise(noise_amp)));
+          iq[2*k+1]=int16_t(std::round(amplitude*std::sin(a)+second*std::sin(b)+noise(noise_amp)));
+        }
+        assert(spec.observe(iq.data(),iq.size(),true));
+      }
+      return spec.take_center_estimate(input_rate,8000);
+    };
+    for(int offset : {0,-4000,4000}) {
+      control.reset();
+      for(int window=0;window<8;++window) {
+        const auto m=estimate(offset,0,70,0,5);
+        assert(m.accepted && std::abs(m.hz-offset)<50);
+        control.update(m);
+        if(window<2) assert(control.correction()==0);
+      }
+      assert(std::abs(control.correction()-offset)<50);
+      Receiver rx;
+      rx.configure(12500);
+      rx.set_frequency_correction(control.correction());
+      double sum=0; int count=0,used=0;
+      for(int k=0;k<input_rate/10;++k) {
+        const double a=2*pi*offset*k/input_rate;
+        double out=0;
+        if(rx.push(float(80*std::cos(a)),float(80*std::sin(a)),out)) {
+          if(++count>400) { sum+=out; ++used; }
+        }
+      }
+      assert(count==output_rate/10);
+      assert(std::abs(sum/used*output_rate/131072.0)<50);
+      std::printf("AFC synthetic offset %+d Hz: correction %.1f Hz\n",offset,control.correction());
+    }
+    // Slow drift. The same candidate moves by less than the consistency gate.
+    for(int offset : {4200,4400,4600,4800}) {
+      const auto m=estimate(offset,0,70,0,5);
+      assert(m.accepted);
+      control.update(m);
+      assert(std::abs(control.correction()-offset)<50);
+    }
+    const double held=control.correction();
+    for(const auto m : {estimate(0,0,0,0,25),estimate(-8000,8000,45,45,3),
+                         estimate(12000,0,70,0,3)}) {
+      assert(!m.accepted);
+      assert(!control.update(m));
+      assert(control.correction()==held);
+    }
+    control.reset();
+    assert(control.correction()==0);
+    std::puts("AFC drift, noise, ambiguous and out-of-range spectrum tests passed");
+  }
   std::puts("RTL DSP synthetic tests passed");
 }
