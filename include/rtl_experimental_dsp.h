@@ -1,0 +1,80 @@
+// Experimental channel filter and FM discriminator, independent of legacy BW.
+#ifndef RTL_EXPERIMENTAL_DSP_H
+#define RTL_EXPERIMENTAL_DSP_H
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <algorithm>
+
+namespace rtl_dsp {
+constexpr double pi = 3.14159265358979323846;
+constexpr int input_rate = 1008000;
+constexpr int output_rate = 48000;
+constexpr int decimation = input_rate / output_rate;
+
+// Mirrored history avoids modulo operations in the convolution.
+template<std::size_t N> class ComplexFir {
+  std::array<float, N> taps{};
+  std::array<float, 2*N> ih{}, qh{};
+  std::size_t pos = 0;
+public:
+  void configure(double rate, double cutoff) {
+    double sum = 0;
+    for (std::size_t k=0; k<N; ++k) {
+      double x = double(k) - double(N-1)/2;
+      double s = x == 0 ? 2*cutoff/rate : std::sin(2*pi*cutoff*x/rate)/(pi*x);
+      taps[k] = float(s * (0.54 - 0.46*std::cos(2*pi*k/(N-1))));
+      sum += taps[k];
+    }
+    for (auto &t : taps) t = float(t/sum);
+    reset();
+  }
+  void reset() { ih.fill(0); qh.fill(0); pos=0; }
+  void push(float i, float q) {
+    ih[pos]=ih[pos+N]=i; qh[pos]=qh[pos+N]=q;
+    if (++pos==N) pos=0;
+  }
+  void value(float &i, float &q) const {
+    i=q=0;
+    for (std::size_t k=0;k<N;++k) {
+      i+=taps[k]*ih[pos+k]; q+=taps[k]*qh[pos+k];
+    }
+  }
+};
+
+class Receiver {
+  ComplexFir<513> anti_alias;
+  ComplexFir<129> channel;
+  int phase=0;
+  float previous_i=0, previous_q=0;
+  bool have_previous=false;
+public:
+  void configure(int width_hz) {
+    anti_alias.configure(input_rate, 20000);
+    channel.configure(output_rate, width_hz/2.0);
+    reset();
+  }
+  void reset() {
+    anti_alias.reset(); channel.reset(); phase=0;
+    have_previous=false; previous_i=previous_q=0;
+  }
+  bool push(float i,float q,int16_t &out) {
+    anti_alias.push(i,q);
+    if (++phase != decimation) return false;
+    phase=0;
+    anti_alias.value(i,q);
+    channel.push(i,q); channel.value(i,q);
+    double angle=0;
+    if (have_previous)
+      angle=std::atan2(double(q)*previous_i-double(i)*previous_q,
+                       double(i)*previous_i+double(q)*previous_q);
+    previous_i=i; previous_q=q; have_previous=true;
+    // Match legacy 12 kS/s discriminator amplitude at 48 kS/s.
+    double sample=angle*(65536.0/pi);
+    out=static_cast<int16_t>(std::max(-32768.0,std::min(32767.0,sample)));
+    return true;
+  }
+};
+}
+#endif
