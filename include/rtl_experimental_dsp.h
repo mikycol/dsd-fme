@@ -67,6 +67,10 @@ struct SignalMetrics {
 class Receiver {
   ComplexFir<513> anti_alias;
   ComplexFir<129> channel;
+  // Allow both FIR histories to fill before measuring phase differences.
+  // 512 input intervals plus 128 decimated intervals, rounded up.
+  static constexpr int settling_outputs=(512+decimation*128+decimation-1)/decimation+1;
+  int warmup_remaining=settling_outputs;
   int phase=0;
   float previous_i=0, previous_q=0;
   bool have_previous=false;
@@ -81,6 +85,7 @@ public:
   }
   void reset() {
     anti_alias.reset(); channel.reset(); phase=0;
+    warmup_remaining=settling_outputs;
     have_previous=false; previous_i=previous_q=0;
   }
   bool push(float i,float q,int16_t &out) {
@@ -91,6 +96,14 @@ public:
     anti_alias.value(i,q);
     channel.push(i,q); channel.value(i,q);
     metrics.filtered_power.add(double(i)*i+double(q)*q);
+    // Zero-filled FIR startup can have negligible amplitude and undefined
+    // phase. Emit silence during settling, preserving the exact output rate.
+    if(warmup_remaining>0) {
+      --warmup_remaining;
+      metrics.discriminator.add(0);
+      out=0;
+      return true;
+    }
     double angle=0;
     if (have_previous)
       angle=std::atan2(double(q)*previous_i-double(i)*previous_q,
