@@ -35,6 +35,7 @@
 #include <cerrno>
 #include <utility>
 #include "rtl_experimental_dsp.h"
+#include "rtl_spectrum_diagnostics.h"
 #include <rtl-sdr.h>
 #include "dsd.h"
 
@@ -153,6 +154,7 @@ struct RawBlock {
   uint64_t sequence;
   uint64_t generation;
   std::vector<int16_t> iq;
+  rtl_dsp::AdcMetrics adc;
 };
 static std::deque<RawBlock> raw_queue;
 static constexpr std::size_t raw_capacity=32;
@@ -166,6 +168,8 @@ static rtl_dsp::Receiver experimental_rx;
 static rtl_dsp::PcmOutput experimental_pcm;
 static rtl_dsp::Moments post_dc;
 static uint64_t dc_clipped=0;
+static rtl_dsp::SpectrumDiagnostics spectrum;
+static rtl_dsp::AdcMetrics adc_window;
 
 static void report_signal_stats()
 {
@@ -189,6 +193,22 @@ static void report_signal_stats()
     post_dc.count?post_dc.maximum:0.0,(unsigned long long)dc_clipped);
   post_dc=rtl_dsp::Moments{};
   dc_clipped=0;
+}
+
+static void report_spectrum_stats()
+{
+  if(!experimental_dsp) return;
+  auto m=spectrum.take_summary(rtl_dsp::input_rate,24000.0);
+  if(m.windows) {
+    fprintf(stderr,
+      "\nRTL spectrum stats: windows=%llu bin_hz=%.2f peak_relative_hz=%.1f "
+      "peak_bin_dbfs=%.2f analysis_power_dbfs=%.2f analysis_half_span_hz=24000 "
+      "adc_components=%llu adc_low_rail=%llu adc_high_rail=%llu\n",
+      (unsigned long long)m.windows,m.bin_hz,m.peak_hz,m.peak_dbfs,
+      m.analysis_power_dbfs,(unsigned long long)adc_window.components,
+      (unsigned long long)adc_window.low_rail,(unsigned long long)adc_window.high_rail);
+  }
+  adc_window=rtl_dsp::AdcMetrics{};
 }
 
 static void report_dsp_stats()
@@ -642,6 +662,8 @@ static void rtlsdr_callback(unsigned char *buf, uint32_t len, void *ctx)
   if(len==0 || len>MAXIMUM_BUF_LENGTH || len%8!=0) {
     ++dropped_blocks; dropped_pairs+=len/2; return;
   }
+  rtl_dsp::AdcMetrics adc;
+  if(experimental_dsp) for(uint32_t i=0;i<len;++i) adc.add(buf[i]);
   if(s->mute) {
     const uint32_t mute_len=std::min<uint32_t>(s->mute,len);
     memset(buf,127,mute_len); s->mute-=mute_len;
@@ -650,6 +672,7 @@ static void rtlsdr_callback(unsigned char *buf, uint32_t len, void *ctx)
   RawBlock block;
   block.sequence=seq;
   block.generation=gen;
+  block.adc=adc;
   block.iq.resize(len);
   for(uint32_t i=0;i<len;++i) block.iq[i]=int16_t(buf[i])-127;
 
@@ -690,11 +713,14 @@ static void *demod_thread_fn(void *arg)
     pthread_rwlock_wrlock(&d->rw);
     if(block.sequence!=last_sequence+1 || block.generation!=last_generation) {
       ++gaps; reset_demod_history(d);
+      spectrum.reset(); adc_window=rtl_dsp::AdcMetrics{};
     }
     last_sequence=block.sequence; last_generation=block.generation;
     memcpy(d->lowpassed,block.iq.data(),block.iq.size()*sizeof(int16_t));
     d->lp_len=static_cast<int>(block.iq.size());
     if(experimental_dsp) {
+      adc_window.merge(block.adc);
+      spectrum.observe(block.iq.data(),block.iq.size());
       fm_samples.clear();
       for(int i=0;i<d->lp_len;i+=2) {
         double sample;
@@ -729,7 +755,7 @@ static void *demod_thread_fn(void *arg)
     pthread_mutex_unlock(&o->ready_m);
     auto now=std::chrono::steady_clock::now();
     if(now-last_report>=std::chrono::seconds(10)) {
-      report_dsp_stats(); report_signal_stats(); last_report=now;
+      report_dsp_stats(); report_signal_stats(); report_spectrum_stats(); last_report=now;
     }
   }
   return 0;
@@ -1198,6 +1224,7 @@ void open_rtlsdr_stream(dsd_opts *opts)
   generation=0;
   post_dc=rtl_dsp::Moments{}; dc_clipped=0;
   experimental_pcm.reset();
+  spectrum.reset(); adc_window=rtl_dsp::AdcMetrics{};
 	volume_multiplier = 1; //moved to external handling to be more dynamic
 
 	//this needs to be initted first, then we set the parameters
@@ -1304,6 +1331,7 @@ void cleanup_rtlsdr_stream()
   pthread_mutex_unlock(&demod.ready_m);
   report_dsp_stats();
   report_signal_stats();
+  report_spectrum_stats();
   safe_cond_signal(&output.ready, &output.ready_m);
   safe_cond_signal(&controller.hop, &controller.hop_m);
   pthread_join(controller.thread, NULL);
