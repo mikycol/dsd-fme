@@ -1,5 +1,7 @@
 #include "rtl_experimental_dsp.h"
 #include "rtl_spectrum_diagnostics.h"
+#include "lrrp_timestamp.h"
+#include <cstring>
 #include <cassert>
 #include <cmath>
 #include <cstdio>
@@ -271,6 +273,54 @@ int main() {
     control.reset();
     assert(control.correction()==0);
     std::puts("AFC drift, noise, ambiguous and out-of-range spectrum tests passed");
+  }
+  // Removing live diagnostics must not change the emitted samples.
+  {
+    Receiver quiet, measured;
+    quiet.configure(12500);
+    measured.configure(12500,true);
+    for(int k=0;k<input_rate/100;++k) {
+      const double phase=2*pi*1944*k/input_rate;
+      const float i=float(80*std::cos(phase)), q=float(80*std::sin(phase));
+      double a=0,b=0;
+      const bool ready=quiet.push(i,q,a);
+      assert(ready==measured.push(i,q,b));
+      if(ready) assert(a==b);
+    }
+    assert(quiet.take_metrics().discriminator.count==0);
+    assert(measured.take_metrics().discriminator.count==output_rate/100);
+    PcmOutput quiet_pcm, measured_pcm;
+    Moments post;
+    uint64_t clipped=0;
+    const double input[]={38000,40000,42000,44000};
+    int16_t a[4],b[4];
+    for(int k=0;k<120;++k) {
+      quiet_pcm.process(input,4,true,a);
+      measured_pcm.process(input,4,true,b,&post,&clipped);
+      assert(std::memcmp(a,b,sizeof(a))==0);
+    }
+  }
+
+  // Calendar bounds and the stable seven-column TSV timestamp prefix.
+  {
+    assert(lrrp_valid_calendar(2026,12,16,16,0,1));
+    assert(lrrp_valid_calendar(2030,1,1,0,0,0));
+    assert(lrrp_valid_calendar(2028,2,29,23,59,59));
+    assert(!lrrp_valid_calendar(2026,2,29,0,0,0));
+    assert(!lrrp_valid_calendar(2100,2,29,0,0,0));
+    assert(!lrrp_valid_calendar(2026,4,31,0,0,0));
+    assert(!lrrp_valid_calendar(2026,13,1,0,0,0));
+    assert(!lrrp_valid_calendar(2026,12,16,24,0,0));
+    assert(!lrrp_valid_calendar(2026,12,16,16,60,0));
+    assert(!lrrp_valid_calendar(2026,12,16,16,0,60));
+    struct tm received{};
+    received.tm_year=126; received.tm_mon=11; received.tm_mday=16;
+    received.tm_hour=16; received.tm_min=0; received.tm_sec=1;
+    char prefix[32];
+    assert(lrrp_format_received_time(&received,prefix,sizeof(prefix)));
+    assert(std::strcmp(prefix,"2026/12/16\t16:00:01\t")==0);
+    assert(!lrrp_format_received_time(nullptr,prefix,sizeof(prefix)));
+    std::puts("Reception timestamp and calendar regression tests passed");
   }
   std::puts("RTL DSP synthetic tests passed");
 }
