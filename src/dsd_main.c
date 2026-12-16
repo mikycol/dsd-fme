@@ -1501,6 +1501,8 @@
    printf ("  gain <num>    RTL-SDR Device Gain (0-49)(default = 0; Hardware AGC recommended)\n");
    printf ("  ppm  <num>    RTL-SDR PPM Error (default = 0)\n");
    printf ("  bw   <num>    RTL-SDR Bandwidth kHz (default = 12)(4, 6, 8, 12, 16, 24)  \n");
+   printf ("  Experimental RTL DSP: set DSD_RTL_DSP=experimental and DSD_RTL_FILTER_HZ=12500 (4000-24000 Hz).\n");
+   printf ("  Experimental mode uses an independent IQ filter and direct 48 kS/s output; legacy BW is ignored.\n");
    printf ("  sq   <num>    RTL-SDR Squelch Level vs RMS Value (Optional)\n");
    // printf ("  udp  <num>    RTL-SDR Legacy UDP Remote Port (Optional -- External Use Only)\n"); //NOTE: This is still available as an option in the ncurses menu
    printf ("  vol  <num>    RTL-SDR Sample 'Volume' Multiplier (default = 2)(1,2,3)\n");
