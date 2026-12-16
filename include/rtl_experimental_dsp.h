@@ -72,17 +72,17 @@ public:
   void reset() { dc=0; }
   double dc_estimate() const { return dc; }
   void process(const double *samples, std::size_t count, bool remove_dc,
-               int16_t *out, Moments &post_dc, uint64_t &clipped) {
+               int16_t *out, Moments *post_dc=nullptr, uint64_t *clipped=nullptr) {
     if(!count) return;
     double sum=0;
     for(std::size_t i=0;i<count;++i) sum+=samples[i];
     dc=remove_dc ? (sum/count+9.0*dc)/10.0 : 0.0;
     for(std::size_t i=0;i<count;++i) {
       const double value=samples[i]-dc;
-      if(value < -32768.0 || value > 32767.0) ++clipped;
+      if(clipped && (value < -32768.0 || value > 32767.0)) ++*clipped;
       const double bounded=std::max(-32768.0,std::min(32767.0,value));
       out[i]=static_cast<int16_t>(bounded);
-      post_dc.add(out[i]);
+      if(post_dc) post_dc->add(out[i]);
     }
   }
 };
@@ -119,10 +119,12 @@ class Receiver {
   float previous_i=0, previous_q=0;
   bool have_previous=false;
   SignalMetrics metrics;
+  bool measure=false;
 public:
   void set_frequency_correction(double hz) { mixer.set_correction(hz); }
   SignalMetrics take_metrics() { auto snapshot=metrics; metrics=SignalMetrics{}; return snapshot; }
-  void configure(int width_hz) {
+  void configure(int width_hz, bool measure_signal=false) {
+    measure=measure_signal;
     anti_alias.configure(input_rate, 20000);
     channel.configure(output_rate, width_hz/2.0);
     metrics=SignalMetrics{};
@@ -137,16 +139,16 @@ public:
     anti_alias.push(i,q);
     if (++phase != decimation) return false;
     phase=0;
-    metrics.input_power.add(double(i)*i+double(q)*q);
+    if(measure) metrics.input_power.add(double(i)*i+double(q)*q);
     anti_alias.value(i,q);
     mixer.apply(i,q);
     channel.push(i,q); channel.value(i,q);
-    metrics.filtered_power.add(double(i)*i+double(q)*q);
+    if(measure) metrics.filtered_power.add(double(i)*i+double(q)*q);
     // Zero-filled FIR startup can have negligible amplitude and undefined
     // phase. Emit silence during settling, preserving the exact output rate.
     if(warmup_remaining>0) {
       --warmup_remaining;
-      metrics.discriminator.add(0);
+      if(measure) metrics.discriminator.add(0);
       out=0;
       return true;
     }
@@ -157,8 +159,10 @@ public:
     previous_i=i; previous_q=q; have_previous=true;
     // Match legacy 12 kS/s discriminator amplitude at 48 kS/s.
     double sample=angle*(65536.0/pi);
-    metrics.discriminator.add(sample);
-    if(sample < -32768.0 || sample > 32767.0) ++metrics.over_int16;
+    if(measure) {
+      metrics.discriminator.add(sample);
+      if(sample < -32768.0 || sample > 32767.0) ++metrics.over_int16;
+    }
     out=sample;
     return true;
   }
