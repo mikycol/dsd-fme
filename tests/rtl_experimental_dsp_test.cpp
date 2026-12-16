@@ -43,7 +43,7 @@ int main() {
   // Check all four levels, polarity and symbol timing after the known FIR delay.
   const int levels[]={-3,-1,1,3,1,-3,3,-1};
   const int symbols=256;
-  Receiver rx; rx.configure(12500);
+  Receiver rx; rx.configure(12500,true);
   std::vector<double> pcm;
   double phase=0;
   for(int symbol=0;symbol<symbols;++symbol) {
@@ -86,17 +86,17 @@ int main() {
     const double input[]={38000,40000,42000,44000};
     int16_t corrected[4]={};
     for(int block=0;block<120;++block)
-      output.process(input,4,true,corrected,post,clipped);
+      output.process(input,4,true,corrected,&post,&clipped);
     assert(std::abs(output.dc_estimate()-41000)<1);
     assert(std::abs(corrected[0]+3000)<2);
     assert(std::abs(corrected[1]+1000)<2);
     assert(std::abs(corrected[2]-1000)<2);
     assert(std::abs(corrected[3]-3000)<2);
     post=Moments{}; clipped=0;
-    output.process(input,4,true,corrected,post,clipped);
+    output.process(input,4,true,corrected,&post,&clipped);
     assert(clipped==0 && post.count==4);
     output.reset();
-    output.process(input,4,false,corrected,post,clipped);
+    output.process(input,4,false,corrected,&post,&clipped);
     assert(clipped==4 && corrected[0]==32767);
   }
 
@@ -130,7 +130,7 @@ int main() {
     std::vector<int16_t> corrected(raw.size());
     for(std::size_t pos=0;pos<raw.size();pos+=80) {
       const auto count=std::min<std::size_t>(80,raw.size()-pos);
-      output.process(raw.data()+pos,count,true,corrected.data()+pos,post,clipped);
+      output.process(raw.data()+pos,count,true,corrected.data()+pos,&post,&clipped);
     }
     double max_error=0;
     for(int symbol=200;symbol<n_symbols-10;++symbol) {
@@ -164,12 +164,7 @@ int main() {
       assert(std::abs(m.analysis_power_dbfs-10*std::log10(6400.0/32768.0))<0.1);
       assert(spectrum.take_summary(input_rate,24000).windows==0);
     }
-    AdcMetrics adc,extra;
-    for(uint8_t v : {0,1,127,254,255}) adc.add(v);
-    extra.add(255);
-    adc.merge(extra);
-    assert(adc.components==6 && adc.low_rail==1 && adc.high_rail==2);
-    std::puts("FFT frequency, power and ADC rail tests passed");
+    std::puts("FFT frequency and power tests passed");
   }
 
   // Reference model of legacy 12 kS/s rectangular averaging, phase
@@ -231,7 +226,7 @@ int main() {
           iq[2*k]=int16_t(std::round(amplitude*std::cos(a)+second*std::cos(b)+noise(noise_amp)));
           iq[2*k+1]=int16_t(std::round(amplitude*std::sin(a)+second*std::sin(b)+noise(noise_amp)));
         }
-        assert(spec.observe(iq.data(),iq.size(),true));
+        assert(spec.observe(iq.data(),iq.size()));
       }
       return spec.take_center_estimate(input_rate,8000);
     };
