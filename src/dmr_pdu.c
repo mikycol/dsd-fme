@@ -7,6 +7,7 @@
  *-----------------------------------------------------------------------------*/
 
 #include "dsd.h"
+#include "lrrp_timestamp.h"
 
 //convert a value that is stored as a string decimal into a decimal uint16_t
 uint16_t convert_hex_to_dec(uint16_t input)
@@ -688,7 +689,7 @@ void dmr_lrrp (dsd_opts * opts, dsd_state * state, uint16_t len, uint32_t source
 
       case 0x34: //Time
       case 0x35: //Time
-        if (message_len > 0 && year == 0)
+        if (message_len > 0 && year == 0 && (i + 5) < len)
         {
           year = (DMR_PDU[i+1] << 6) + (DMR_PDU[i+2] >> 2);
           month = ((DMR_PDU[i+2] & 0x3) << 2) + ((DMR_PDU[i+3] & 0xC0) >> 6);
@@ -698,8 +699,8 @@ void dmr_lrrp (dsd_opts * opts, dsd_state * state, uint16_t len, uint32_t source
           second = (DMR_PDU[i+5] & 0x3F);
           i += 5;
           //sanity check
-          if (year > 2000 && year <= 2026) lrrp_confidence++;
-          if (year > 2025 || year < 2000) year = 0; //needs future proofing
+          if (lrrp_valid_calendar(year, month, day, hour, minute, second)) lrrp_confidence++;
+          else year = 0;
         }
         break;
 
@@ -775,7 +776,7 @@ void dmr_lrrp (dsd_opts * opts, dsd_state * state, uint16_t len, uint32_t source
       if (year)
       {
         fprintf (stderr, "\n");
-        fprintf (stderr, " Time:");
+        fprintf (stderr, " GPS Time:");
         fprintf (stderr, " %04d.%02d.%02d %02d:%02d:%02d", year, month, day, hour, minute, second);
 
       }
@@ -833,35 +834,24 @@ void dmr_lrrp (dsd_opts * opts, dsd_state * state, uint16_t len, uint32_t source
       //write to LRRP file, if a lat/lon is present
       if (opts->lrrp_file_output == 1 && lat_fin != 0.0f && lon_fin != 0.0f)
       {
-        char * timestr  = getTimeC();
-        char * datestr  = getDateS();
+        char received[32];
+        time_t now = time(NULL);
+        struct tm local;
+        int have_received = localtime_r(&now, &local) != NULL &&
+                            lrrp_format_received_time(&local, received, sizeof(received));
 
         //open file by name that is supplied in the ncurses terminal, or cli
         FILE * pFile; //file pointer
-        pFile = fopen (opts->lrrp_out_file, "a");
+        pFile = have_received ? fopen (opts->lrrp_out_file, "a") : NULL;
 
         if (pFile != NULL)
         {
-          //write current date/time if not present in LRRP data
-          if (!year) fprintf (pFile, "%s\t", datestr ); //current date, only add this IF no included timestamp in LRRP data?
-          if (!year) fprintf (pFile, "%s\t", timestr ); //current timestamp, only add this IF no included timestamp in LRRP data?
-          if (year) fprintf (pFile, "%04d/%02d/%02d\t%02d:%02d:%02d\t", year, month, day, hour, minute, second); //add timestamp from decoded audio if available
+          // TSV always uses reception time, not the device-reported timestamp.
+          fputs(received, pFile);
 
           //write data header source if not available in lrrp data
           if (!source) fprintf (pFile, "%08lld\t", state->dmr_lrrp_source[state->currentslot]); //source address from data header
           if (source) fprintf (pFile, "%08d\t", source); //add source form decoded audio if available, else its from the header
-
-          if (timestr != NULL)
-          {
-            free (timestr);
-            timestr = NULL;
-          }
-
-          if (datestr != NULL)
-          {
-            free (datestr);
-            datestr = NULL;
-          }
 
           fprintf (pFile, "%.5lf\t", lat_fin);
           fprintf (pFile, "%.5lf\t", lon_fin);
@@ -925,7 +915,7 @@ void dmr_locn (dsd_opts * opts, dsd_state * state, uint16_t len, uint8_t * DMR_P
   uint8_t source = state->dmr_lrrp_source[slot];
 
   //flags if certain data type is present
-  uint8_t time = 0;
+  uint8_t has_time = 0;
   uint8_t lat  = 0;
   uint8_t lon  = 0;
 
@@ -965,7 +955,7 @@ void dmr_locn (dsd_opts * opts, dsd_state * state, uint16_t len, uint8_t * DMR_P
   {
     switch(DMR_PDU[i]){
       case 0x41: //A -- time and date
-        time   = 1;
+        has_time = 1;
         hour   = ((DMR_PDU[i+1] - 0x30) << 4) | (DMR_PDU[i+2] - 0x30);
         minute = ((DMR_PDU[i+3] - 0x30) << 4) | (DMR_PDU[i+4] - 0x30);
         second = ((DMR_PDU[i+5] - 0x30) << 4) | (DMR_PDU[i+6] - 0x30);
@@ -1027,7 +1017,7 @@ void dmr_locn (dsd_opts * opts, dsd_state * state, uint16_t len, uint8_t * DMR_P
 
     fprintf (stderr, "%s", KYEL);
     fprintf (stderr, "\n NMEA / LOCN; Source: %d;", source);
-    if (time) fprintf (stderr, " 20%02X/%02X/%02X %02X:%02X:%02X", year, month, day, hour, minute, second);
+    if (has_time) fprintf (stderr, " 20%02X/%02X/%02X %02X:%02X:%02X", year, month, day, hour, minute, second);
     fprintf (stderr, " (%.5lf%s, %.5lf%s);", latitude, deg_glyph, longitude, deg_glyph);
 
     //string manip for ncurses terminal display
@@ -1040,34 +1030,23 @@ void dmr_locn (dsd_opts * opts, dsd_state * state, uint16_t len, uint8_t * DMR_P
     if (opts->lrrp_file_output == 1)
     {
 
-      char * datestr  = getDateS();
-      char * timestr  = getTimeC();
+      char received[32];
+      time_t now = time(NULL);
+      struct tm local;
+      int have_received = localtime_r(&now, &local) != NULL &&
+                          lrrp_format_received_time(&local, received, sizeof(received));
 
       //open file by name that is supplied in the ncurses terminal, or cli
       FILE * pFile; //file pointer
-      pFile = fopen (opts->lrrp_out_file, "a");
+      pFile = have_received ? fopen (opts->lrrp_out_file, "a") : NULL;
 
       if (pFile != NULL)
       {
-        //write current date/time if not present in LOCN data
-        if (!time) fprintf (pFile, "%s\t", datestr );
-        if (!time) fprintf (pFile, "%s\t", timestr );
-        if (time)  fprintf (pFile, "20%02X/%02X/%02X\t%02X:%02X:%02X\t", year, month, day, hour, minute, second);
+        // Keep the same reception-time convention as the LRRP writer.
+        fputs(received, pFile);
 
         //write data header source from data header
         fprintf (pFile, "%08lld\t", state->dmr_lrrp_source[state->currentslot]);
-
-        if (timestr != NULL)
-        {
-          free (timestr);
-          timestr = NULL;
-        }
-
-        if (datestr != NULL)
-        {
-          free (datestr);
-          datestr = NULL;
-        }
 
         fprintf (pFile, "%.5lf\t", latitude);
         fprintf (pFile, "%.5lf\t", longitude);
