@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <algorithm>
+#include <limits>
 
 namespace rtl_dsp {
 constexpr double pi = 3.14159265358979323846;
@@ -43,16 +44,39 @@ public:
   }
 };
 
+// Windowed aggregate measurements, in ADC/sample units (not calibrated dBm).
+struct Moments {
+  uint64_t count=0;
+  double sum=0, sumsq=0;
+  double minimum=std::numeric_limits<double>::infinity();
+  double maximum=-std::numeric_limits<double>::infinity();
+  void add(double x) {
+    ++count; sum+=x; sumsq+=x*x;
+    minimum=std::min(minimum,x); maximum=std::max(maximum,x);
+  }
+  double mean() const { return count ? sum/count : 0; }
+  double rms() const { return count ? std::sqrt(sumsq/count) : 0; }
+  double ac_rms() const { return std::sqrt(std::max(0.0,rms()*rms()-mean()*mean())); }
+};
+
+struct SignalMetrics {
+  Moments input_power, filtered_power, discriminator;
+  uint64_t clipped=0;
+};
+
 class Receiver {
   ComplexFir<513> anti_alias;
   ComplexFir<129> channel;
   int phase=0;
   float previous_i=0, previous_q=0;
   bool have_previous=false;
+  SignalMetrics metrics;
 public:
+  SignalMetrics take_metrics() { auto snapshot=metrics; metrics=SignalMetrics{}; return snapshot; }
   void configure(int width_hz) {
     anti_alias.configure(input_rate, 20000);
     channel.configure(output_rate, width_hz/2.0);
+    metrics=SignalMetrics{};
     reset();
   }
   void reset() {
@@ -63,8 +87,10 @@ public:
     anti_alias.push(i,q);
     if (++phase != decimation) return false;
     phase=0;
+    metrics.input_power.add(double(i)*i+double(q)*q);
     anti_alias.value(i,q);
     channel.push(i,q); channel.value(i,q);
+    metrics.filtered_power.add(double(i)*i+double(q)*q);
     double angle=0;
     if (have_previous)
       angle=std::atan2(double(q)*previous_i-double(i)*previous_q,
@@ -72,6 +98,8 @@ public:
     previous_i=i; previous_q=q; have_previous=true;
     // Match legacy 12 kS/s discriminator amplitude at 48 kS/s.
     double sample=angle*(65536.0/pi);
+    metrics.discriminator.add(sample);
+    if(sample < -32768.0 || sample > 32767.0) ++metrics.clipped;
     out=static_cast<int16_t>(std::max(-32768.0,std::min(32767.0,sample)));
     return true;
   }
