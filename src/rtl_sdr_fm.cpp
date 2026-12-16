@@ -31,7 +31,6 @@
 #include <deque>
 #include <vector>
 #include <atomic>
-#include <chrono>
 #include <cerrno>
 #include <utility>
 #include "rtl_experimental_dsp.h"
@@ -154,90 +153,26 @@ struct RawBlock {
   uint64_t sequence;
   uint64_t generation;
   std::vector<int16_t> iq;
-  rtl_dsp::AdcMetrics adc;
 };
 static std::deque<RawBlock> raw_queue;
 static constexpr std::size_t raw_capacity=32;
 static constexpr std::size_t output_capacity=96000;
-static std::atomic<uint64_t> rx_blocks{0}, processed_blocks{0}, rx_pairs{0},
-  dropped_blocks{0}, dropped_pairs{0}, output_drops{0}, produced_samples{0},
-  gaps{0}, generation{0}, raw_highwater{0}, output_highwater{0};
+static std::atomic<uint64_t> input_sequence{0}, generation{0},
+  dropped_blocks{0}, output_drops{0};
 static bool experimental_dsp=false;
 static int experimental_width=12500;
 static rtl_dsp::Receiver experimental_rx;
 static rtl_dsp::PcmOutput experimental_pcm;
-static rtl_dsp::Moments post_dc;
-static uint64_t dc_clipped=0;
 static rtl_dsp::SpectrumDiagnostics spectrum;
-static rtl_dsp::AdcMetrics adc_window;
 static bool experimental_afc=false;
 static rtl_dsp::AfcControl afc;
 
-static void report_signal_stats()
-{
-  if(!experimental_dsp) return;
-  auto m=experimental_rx.take_metrics();
-  if(!m.discriminator.count) return;
-  // Power units are relative to the nominal full-scale complex ADC value.
-  const double full_scale=2.0*128.0*128.0;
-  auto dbfs=[full_scale](double p) {
-    return 10.0*std::log10(std::max(p/full_scale,1e-20));
-  };
-  fprintf(stderr,
-    "\nRTL signal stats: samples=%llu iq_input_dbfs=%.2f iq_filtered_dbfs=%.2f "
-    "fm_mean=%.1f fm_rms=%.1f fm_ac_rms=%.1f fm_min=%.1f fm_max=%.1f fm_over_int16=%llu "
-    "post_dc_mean=%.1f post_dc_ac_rms=%.1f post_dc_min=%.1f post_dc_max=%.1f pcm_clipped=%llu\n",
-    (unsigned long long)m.discriminator.count,
-    dbfs(m.input_power.mean()),dbfs(m.filtered_power.mean()),
-    m.discriminator.mean(),m.discriminator.rms(),m.discriminator.ac_rms(),
-    m.discriminator.minimum,m.discriminator.maximum,(unsigned long long)m.over_int16,
-    post_dc.mean(),post_dc.ac_rms(),post_dc.count?post_dc.minimum:0.0,
-    post_dc.count?post_dc.maximum:0.0,(unsigned long long)dc_clipped);
-  post_dc=rtl_dsp::Moments{};
-  dc_clipped=0;
-}
-
-static void report_spectrum_stats()
-{
-  if(!experimental_dsp) return;
-  auto m=spectrum.take_summary(rtl_dsp::input_rate,24000.0);
-  if(m.windows) {
-    fprintf(stderr,
-      "\nRTL spectrum stats: windows=%llu bin_hz=%.2f peak_relative_hz=%.1f "
-      "peak_bin_dbfs=%.2f analysis_power_dbfs=%.2f analysis_half_span_hz=24000 "
-      "adc_components=%llu adc_low_rail=%llu adc_high_rail=%llu\n",
-      (unsigned long long)m.windows,m.bin_hz,m.peak_hz,m.peak_dbfs,
-      m.analysis_power_dbfs,(unsigned long long)adc_window.components,
-      (unsigned long long)adc_window.low_rail,(unsigned long long)adc_window.high_rail);
-  }
-  adc_window=rtl_dsp::AdcMetrics{};
-}
-
 static void update_experimental_afc()
 {
-  if(!experimental_afc) return;
   const auto m=spectrum.take_center_estimate(rtl_dsp::input_rate,8000.0);
   if(!m.windows) return;
-  const bool changed=afc.update(m);
+  afc.update(m);
   experimental_rx.set_frequency_correction(afc.correction());
-  fprintf(stderr,
-    "\nRTL AFC stats: windows=%llu accepted=%d updated=%d estimate_hz=%.1f "
-    "correction_hz=%.1f concentration=%.3f snr_est_db=%.2f\n",
-    (unsigned long long)m.windows,int(m.accepted),int(changed),
-    m.hz,afc.correction(),m.concentration,m.snr_db);
-}
-
-static void report_dsp_stats()
-{
-  fprintf(stderr,
-    "\nRTL DSP stats: rx_blocks=%llu processed_blocks=%llu rx_iq_pairs=%llu "
-    "dropped_blocks=%llu dropped_iq_pairs=%llu gaps=%llu output_samples=%llu "
-    "output_dropped=%llu raw_queue_peak=%llu output_queue_peak=%llu\n",
-    (unsigned long long)rx_blocks.load(),(unsigned long long)processed_blocks.load(),
-    (unsigned long long)rx_pairs.load(),(unsigned long long)dropped_blocks.load(),
-    (unsigned long long)dropped_pairs.load(),(unsigned long long)gaps.load(),
-    (unsigned long long)produced_samples.load(),(unsigned long long)output_drops.load(),
-    (unsigned long long)raw_highwater.load(),(unsigned long long)output_highwater.load());
 }
 
 static void reset_demod_history(struct demod_state *d)
@@ -257,7 +192,7 @@ static void invalidate_input()
 {
   pthread_mutex_lock(&demod.ready_m);
   ++generation;
-  for(const auto &b:raw_queue) { ++dropped_blocks; dropped_pairs+=b.iq.size()/2; }
+  dropped_blocks+=raw_queue.size();
   raw_queue.clear();
   pthread_mutex_unlock(&demod.ready_m);
   pthread_mutex_lock(&output.ready_m);
@@ -673,13 +608,10 @@ static void rtlsdr_callback(unsigned char *buf, uint32_t len, void *ctx)
   auto *s=static_cast<dongle_state*>(ctx);
   auto *d=s->demod_target;
   const uint64_t gen=generation.load();
-  const uint64_t seq=++rx_blocks;
-  rx_pairs+=len/2;
+  const uint64_t seq=++input_sequence;
   if(len==0 || len>MAXIMUM_BUF_LENGTH || len%8!=0) {
-    ++dropped_blocks; dropped_pairs+=len/2; return;
+    ++dropped_blocks; return;
   }
-  rtl_dsp::AdcMetrics adc;
-  if(experimental_dsp) for(uint32_t i=0;i<len;++i) adc.add(buf[i]);
   if(s->mute) {
     const uint32_t mute_len=std::min<uint32_t>(s->mute,len);
     memset(buf,127,mute_len); s->mute-=mute_len;
@@ -688,16 +620,14 @@ static void rtlsdr_callback(unsigned char *buf, uint32_t len, void *ctx)
   RawBlock block;
   block.sequence=seq;
   block.generation=gen;
-  block.adc=adc;
   block.iq.resize(len);
   for(uint32_t i=0;i<len;++i) block.iq[i]=int16_t(buf[i])-127;
 
   pthread_mutex_lock(&d->ready_m);
   if(raw_queue.size()>=raw_capacity || block.generation!=generation.load()) {
-    ++dropped_blocks; dropped_pairs+=len/2;
+    ++dropped_blocks;
   } else {
     raw_queue.push_back(std::move(block));
-    if(raw_queue.size()>raw_highwater.load()) raw_highwater=raw_queue.size();
     pthread_cond_signal(&d->ready);
   }
   pthread_mutex_unlock(&d->ready_m);
@@ -715,7 +645,6 @@ static void *demod_thread_fn(void *arg)
   auto *d=static_cast<demod_state*>(arg);
   auto *o=d->output_target;
   uint64_t last_sequence=0, last_generation=generation.load();
-  auto last_report=std::chrono::steady_clock::now();
   std::vector<double> fm_samples;
   if(experimental_dsp) fm_samples.reserve(MAXIMUM_BUF_LENGTH/2/rtl_dsp::decimation+1);
   while(!exitflag) {
@@ -728,16 +657,17 @@ static void *demod_thread_fn(void *arg)
 
     pthread_rwlock_wrlock(&d->rw);
     if(block.sequence!=last_sequence+1 || block.generation!=last_generation) {
-      ++gaps; reset_demod_history(d);
-      spectrum.reset(); spectrum.reset_afc(); afc.reset(); adc_window=rtl_dsp::AdcMetrics{};
+      reset_demod_history(d);
+      spectrum.reset(); afc.reset();
     }
     last_sequence=block.sequence; last_generation=block.generation;
     memcpy(d->lowpassed,block.iq.data(),block.iq.size()*sizeof(int16_t));
     d->lp_len=static_cast<int>(block.iq.size());
     if(experimental_dsp) {
-      adc_window.merge(block.adc);
-      spectrum.observe(block.iq.data(),block.iq.size(),experimental_afc);
-      update_experimental_afc();
+      if(experimental_afc) {
+        spectrum.observe(block.iq.data(),block.iq.size());
+        update_experimental_afc();
+      }
       fm_samples.clear();
       for(int i=0;i<d->lp_len;i+=2) {
         double sample;
@@ -746,10 +676,9 @@ static void *demod_thread_fn(void *arg)
       }
       d->result_len=static_cast<int>(fm_samples.size());
       experimental_pcm.process(fm_samples.data(),fm_samples.size(),d->dc_block!=0,
-                               d->result,post_dc,dc_clipped);
+                               d->result);
     } else full_demod(d);
     pthread_rwlock_unlock(&d->rw);
-    ++processed_blocks;
 
     if(d->exit_flag) { exitflag=1; break; }
     if(d->squelch_level && d->squelch_hits>d->conseq_squelch) {
@@ -759,21 +688,15 @@ static void *demod_thread_fn(void *arg)
     }
     const int multiplier=experimental_dsp?1:bandwidth_multiplier;
     const std::size_t count=std::size_t(d->result_len)*multiplier;
-    produced_samples+=count;
     pthread_mutex_lock(&o->ready_m);
     if(block.generation!=generation.load() || o->queue.size()+count>output_capacity) {
       output_drops+=count;
     } else {
       for(int i=0;i<d->result_len;++i)
         for(int j=0;j<multiplier;++j) o->queue.push(d->result[i]);
-      if(o->queue.size()>output_highwater.load()) output_highwater=o->queue.size();
       pthread_cond_signal(&o->ready);
     }
     pthread_mutex_unlock(&o->ready_m);
-    auto now=std::chrono::steady_clock::now();
-    if(now-last_report>=std::chrono::seconds(10)) {
-      report_dsp_stats(); report_signal_stats(); report_spectrum_stats(); last_report=now;
-    }
   }
   return 0;
 }
@@ -1245,12 +1168,10 @@ void open_rtlsdr_stream(dsd_opts *opts)
   } else fprintf(stderr,"RTL DSP: legacy; input BW %d Hz\n",rtl_bandwidth);
   bandwidth_multiplier=bandwidth_divisor/rtl_bandwidth;
   raw_queue.clear();
-  rx_blocks=processed_blocks=rx_pairs=dropped_blocks=dropped_pairs=0;
-  output_drops=produced_samples=gaps=raw_highwater=output_highwater=0;
+  input_sequence=dropped_blocks=output_drops=0;
   generation=0;
-  post_dc=rtl_dsp::Moments{}; dc_clipped=0;
   experimental_pcm.reset();
-  spectrum.reset(); spectrum.reset_afc(); afc.reset(); adc_window=rtl_dsp::AdcMetrics{};
+  spectrum.reset(); afc.reset();
 	volume_multiplier = 1; //moved to external handling to be more dynamic
 
 	//this needs to be initted first, then we set the parameters
@@ -1352,12 +1273,12 @@ void cleanup_rtlsdr_stream()
   safe_cond_signal(&demod.ready, &demod.ready_m);
   pthread_join(demod.thread, NULL);
   pthread_mutex_lock(&demod.ready_m);
-  for(const auto &b:raw_queue) { ++dropped_blocks; dropped_pairs+=b.iq.size()/2; }
+  dropped_blocks+=raw_queue.size();
   raw_queue.clear();
   pthread_mutex_unlock(&demod.ready_m);
-  report_dsp_stats();
-  report_signal_stats();
-  report_spectrum_stats();
+  if(dropped_blocks.load() || output_drops.load())
+    fprintf(stderr,"RTL stream: %llu discarded IQ blocks, %llu discarded output samples (including queue resets).\n",
+            (unsigned long long)dropped_blocks.load(),(unsigned long long)output_drops.load());
   safe_cond_signal(&output.ready, &output.ready_m);
   safe_cond_signal(&controller.hop, &controller.hop_m);
   pthread_join(controller.thread, NULL);
