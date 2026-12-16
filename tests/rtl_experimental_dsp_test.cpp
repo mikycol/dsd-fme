@@ -1,4 +1,5 @@
 #include "rtl_experimental_dsp.h"
+#include "rtl_spectrum_diagnostics.h"
 #include <cassert>
 #include <cmath>
 #include <cstdio>
@@ -140,6 +141,75 @@ int main() {
                 offset,max_error,(unsigned long long)clipped);
     assert(max_error<350);
     assert(clipped==0);
+  }
+  // FFT regression with exactly bin-centred complex laboratory tones.
+  // Check positive, negative and zero frequency, power and window reset.
+  {
+    SpectrumDiagnostics spectrum;
+    const std::size_t n=SpectrumDiagnostics::bins;
+    const double bin_hz=double(input_rate)/n;
+    std::vector<int16_t> iq(2*n);
+    assert(!spectrum.observe(iq.data(),2*n-2));
+    for(int bin : {-31,0,31}) {
+      for(std::size_t k=0;k<n;++k) {
+        const double a=2*pi*bin*k/n;
+        iq[2*k]=int16_t(std::round(80*std::cos(a)));
+        iq[2*k+1]=int16_t(std::round(80*std::sin(a)));
+      }
+      assert(spectrum.observe(iq.data(),iq.size()));
+      assert(spectrum.observe(iq.data(),iq.size()));
+      const auto m=spectrum.take_summary(input_rate,24000);
+      assert(m.windows==2);
+      assert(std::abs(m.peak_hz-bin*bin_hz)<0.01);
+      assert(std::abs(m.analysis_power_dbfs-10*std::log10(6400.0/32768.0))<0.1);
+      assert(spectrum.take_summary(input_rate,24000).windows==0);
+    }
+    AdcMetrics adc,extra;
+    for(uint8_t v : {0,1,127,254,255}) adc.add(v);
+    extra.add(255);
+    adc.merge(extra);
+    assert(adc.components==6 && adc.low_rail==1 && adc.high_rail==2);
+    std::puts("FFT frequency, power and ADC rail tests passed");
+  }
+
+  // Reference model of legacy 12 kS/s rectangular averaging, phase
+  // discriminator and x4 sample repetition. Feed identical synthetic IQ
+  // into both implementations, without USB, network or live radio traffic.
+  // This checks the DSP stages, not the complete legacy DSD-FME decoder.
+  for(int tone : {-4000,-1000,0,1000,4000}) {
+    Receiver experimental;
+    experimental.configure(12500);
+    constexpr int legacy_rate=12000;
+    constexpr int factor=input_rate/legacy_rate;
+    int count=0, legacy_count=0, used=0, legacy_used=0;
+    int si=0,sq=0,prev_i=0,prev_q=0;
+    double exp_sum=0,legacy_sum=0;
+    for(int k=0;k<input_rate/10;++k) {
+      const double a=2*pi*tone*k/input_rate;
+      const int i=int(std::round(80*std::cos(a)));
+      const int q=int(std::round(80*std::sin(a)));
+      double sample=0;
+      if(experimental.push(float(i),float(q),sample)) {
+        ++count;
+        if(count>400) { exp_sum+=sample; ++used; }
+      }
+      si+=i; sq+=q;
+      if((k+1)%factor==0) {
+        const double angle=std::atan2(double(sq)*prev_i-double(si)*prev_q,
+                                      double(si)*prev_i+double(sq)*prev_q);
+        const int legacy_sample=int(angle*16384.0/pi);
+        prev_i=si; prev_q=sq; si=sq=0;
+        legacy_count+=4;
+        if(legacy_count>400) { legacy_sum+=4*legacy_sample; legacy_used+=4; }
+      }
+    }
+    const double expected=double(tone)*131072/output_rate;
+    const double exp_mean=exp_sum/used, legacy_mean=legacy_sum/legacy_used;
+    assert(count==output_rate/10 && legacy_count==count);
+    assert(std::abs(exp_mean-expected)<10);
+    assert(std::abs(legacy_mean-expected)<10);
+    std::printf("Synthetic tone %+d Hz: reference %.2f, experimental %.2f (PCM units)\n",
+                tone,legacy_mean,exp_mean);
   }
   std::puts("RTL DSP synthetic tests passed");
 }
