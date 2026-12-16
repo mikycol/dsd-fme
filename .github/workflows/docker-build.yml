@@ -1,9 +1,9 @@
-name: Build and Publish Docker Image
+name: Build and Publish Experimental RTL DSP
 
 on:
   push:
     branches:
-      - audio_work
+      - experimental/rtl-dsp
 
   workflow_dispatch:
 
@@ -11,12 +11,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: dsd-fme-docker-build
+  group: dsd-fme-experimental-rtl-dsp
   cancel-in-progress: false
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/audio_work'
+    if: github.ref == 'refs/heads/experimental/rtl-dsp'
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -27,6 +27,11 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Test experimental DSP with synthetic signals
+        run: |
+          g++ -std=c++11 -O2 -Wall -Wextra -Iinclude tests/rtl_experimental_dsp_test.cpp -o /tmp/rtl-dsp-test
+          /tmp/rtl-dsp-test
 
       - name: Build Docker image
         run: |
@@ -50,7 +55,7 @@ jobs:
               fi
             '
 
-      - name: Generate production timestamp
+      - name: Generate experimental timestamp
         id: version
         env:
           TZ: Europe/Rome
@@ -73,23 +78,23 @@ jobs:
           VERSION: ${{ steps.version.outputs.timestamp }}
         run: |
           docker tag dsd-fme:build \
-            "$REGISTRY_HOST/dsd-fme:$VERSION"
+            "$REGISTRY_HOST/dsd-fme:experimental-rtl-dsp-$VERSION"
 
           docker tag dsd-fme:build \
-            "$REGISTRY_HOST/dsd-fme:latest"
+            "$REGISTRY_HOST/dsd-fme:experimental-rtl-dsp"
 
       - name: Publish versioned image
         env:
           REGISTRY_HOST: ${{ secrets.REGISTRY_HOST }}
           VERSION: ${{ steps.version.outputs.timestamp }}
         run: |
-          docker push "$REGISTRY_HOST/dsd-fme:$VERSION"
+          docker push "$REGISTRY_HOST/dsd-fme:experimental-rtl-dsp-$VERSION"
 
-      - name: Publish latest image
+      - name: Publish experimental image
         env:
           REGISTRY_HOST: ${{ secrets.REGISTRY_HOST }}
         run: |
-          docker push "$REGISTRY_HOST/dsd-fme:latest"
+          docker push "$REGISTRY_HOST/dsd-fme:experimental-rtl-dsp"
 
       - name: Build summary
         env:
@@ -97,7 +102,7 @@ jobs:
         run: |
           printf '## Docker Build Completed\n' >> "$GITHUB_STEP_SUMMARY"
           printf '\n- Image: dsd-fme\n' >> "$GITHUB_STEP_SUMMARY"
-          printf -- '- Version: %s\n' "$VERSION" >> "$GITHUB_STEP_SUMMARY"
-          printf -- '- Tag: latest\n' >> "$GITHUB_STEP_SUMMARY"
+          printf -- '- Version: experimental-rtl-dsp-%s\n' "$VERSION" >> "$GITHUB_STEP_SUMMARY"
+          printf -- '- Tag: experimental-rtl-dsp\n' >> "$GITHUB_STEP_SUMMARY"
           printf -- '- Platform: linux/amd64\n' >> "$GITHUB_STEP_SUMMARY"
           printf -- '- Commit: %s\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
