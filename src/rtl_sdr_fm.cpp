@@ -163,6 +163,48 @@ static std::atomic<uint64_t> rx_blocks{0}, processed_blocks{0}, rx_pairs{0},
 static bool experimental_dsp=false;
 static int experimental_width=12500;
 static rtl_dsp::Receiver experimental_rx;
+static rtl_dsp::Moments post_dc;
+static uint64_t dc_clipped=0;
+
+static void report_signal_stats()
+{
+  if(!experimental_dsp) return;
+  auto m=experimental_rx.take_metrics();
+  if(!m.discriminator.count) return;
+  // Power units are relative to the nominal full-scale complex ADC value.
+  const double full_scale=2.0*128.0*128.0;
+  auto dbfs=[full_scale](double p) {
+    return 10.0*std::log10(std::max(p/full_scale,1e-20));
+  };
+  fprintf(stderr,
+    "\nRTL signal stats: samples=%llu iq_input_dbfs=%.2f iq_filtered_dbfs=%.2f "
+    "fm_mean=%.1f fm_rms=%.1f fm_ac_rms=%.1f fm_min=%.1f fm_max=%.1f fm_clipped=%llu "
+    "post_dc_mean=%.1f post_dc_ac_rms=%.1f post_dc_min=%.1f post_dc_max=%.1f dc_clipped=%llu\n",
+    (unsigned long long)m.discriminator.count,
+    dbfs(m.input_power.mean()),dbfs(m.filtered_power.mean()),
+    m.discriminator.mean(),m.discriminator.rms(),m.discriminator.ac_rms(),
+    m.discriminator.minimum,m.discriminator.maximum,(unsigned long long)m.clipped,
+    post_dc.mean(),post_dc.ac_rms(),post_dc.count?post_dc.minimum:0.0,
+    post_dc.count?post_dc.maximum:0.0,(unsigned long long)dc_clipped);
+  post_dc=rtl_dsp::Moments{};
+  dc_clipped=0;
+}
+
+static void experimental_dc_and_measure(struct demod_state *d)
+{
+  if(!d->result_len) return;
+  int64_t sum=0;
+  for(int i=0;i<d->result_len;++i) sum+=d->result[i];
+  const int avg=d->dc_block ? (int(sum/d->result_len)+9*d->dc_avg)/10 : 0;
+  d->dc_avg=avg;
+  for(int i=0;i<d->result_len;++i) {
+    const int value=int(d->result[i])-avg;
+    if(value<-32768 || value>32767) ++dc_clipped;
+    const int bounded=std::max(-32768,std::min(32767,value));
+    d->result[i]=static_cast<int16_t>(bounded);
+    post_dc.add(bounded);
+  }
+}
 
 static void report_dsp_stats()
 {
@@ -672,7 +714,7 @@ static void *demod_thread_fn(void *arg)
         if(experimental_rx.push(d->lowpassed[i],d->lowpassed[i+1],sample))
           d->result[d->result_len++]=sample;
       }
-      if(d->dc_block) dc_block_filter(d);
+      experimental_dc_and_measure(d);
     } else full_demod(d);
     pthread_rwlock_unlock(&d->rw);
     ++processed_blocks;
@@ -698,7 +740,7 @@ static void *demod_thread_fn(void *arg)
     pthread_mutex_unlock(&o->ready_m);
     auto now=std::chrono::steady_clock::now();
     if(now-last_report>=std::chrono::seconds(10)) {
-      report_dsp_stats(); last_report=now;
+      report_dsp_stats(); report_signal_stats(); last_report=now;
     }
   }
   return 0;
@@ -1165,6 +1207,7 @@ void open_rtlsdr_stream(dsd_opts *opts)
   rx_blocks=processed_blocks=rx_pairs=dropped_blocks=dropped_pairs=0;
   output_drops=produced_samples=gaps=raw_highwater=output_highwater=0;
   generation=0;
+  post_dc=rtl_dsp::Moments{}; dc_clipped=0;
 	volume_multiplier = 1; //moved to external handling to be more dynamic
 
 	//this needs to be initted first, then we set the parameters
@@ -1270,6 +1313,7 @@ void cleanup_rtlsdr_stream()
   raw_queue.clear();
   pthread_mutex_unlock(&demod.ready_m);
   report_dsp_stats();
+  report_signal_stats();
   safe_cond_signal(&output.ready, &output.ready_m);
   safe_cond_signal(&controller.hop, &controller.hop_m);
   pthread_join(controller.thread, NULL);
