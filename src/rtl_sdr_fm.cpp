@@ -163,6 +163,7 @@ static std::atomic<uint64_t> rx_blocks{0}, processed_blocks{0}, rx_pairs{0},
 static bool experimental_dsp=false;
 static int experimental_width=12500;
 static rtl_dsp::Receiver experimental_rx;
+static rtl_dsp::PcmOutput experimental_pcm;
 static rtl_dsp::Moments post_dc;
 static uint64_t dc_clipped=0;
 
@@ -178,32 +179,16 @@ static void report_signal_stats()
   };
   fprintf(stderr,
     "\nRTL signal stats: samples=%llu iq_input_dbfs=%.2f iq_filtered_dbfs=%.2f "
-    "fm_mean=%.1f fm_rms=%.1f fm_ac_rms=%.1f fm_min=%.1f fm_max=%.1f fm_clipped=%llu "
-    "post_dc_mean=%.1f post_dc_ac_rms=%.1f post_dc_min=%.1f post_dc_max=%.1f dc_clipped=%llu\n",
+    "fm_mean=%.1f fm_rms=%.1f fm_ac_rms=%.1f fm_min=%.1f fm_max=%.1f fm_over_int16=%llu "
+    "post_dc_mean=%.1f post_dc_ac_rms=%.1f post_dc_min=%.1f post_dc_max=%.1f pcm_clipped=%llu\n",
     (unsigned long long)m.discriminator.count,
     dbfs(m.input_power.mean()),dbfs(m.filtered_power.mean()),
     m.discriminator.mean(),m.discriminator.rms(),m.discriminator.ac_rms(),
-    m.discriminator.minimum,m.discriminator.maximum,(unsigned long long)m.clipped,
+    m.discriminator.minimum,m.discriminator.maximum,(unsigned long long)m.over_int16,
     post_dc.mean(),post_dc.ac_rms(),post_dc.count?post_dc.minimum:0.0,
     post_dc.count?post_dc.maximum:0.0,(unsigned long long)dc_clipped);
   post_dc=rtl_dsp::Moments{};
   dc_clipped=0;
-}
-
-static void experimental_dc_and_measure(struct demod_state *d)
-{
-  if(!d->result_len) return;
-  int64_t sum=0;
-  for(int i=0;i<d->result_len;++i) sum+=d->result[i];
-  const int avg=d->dc_block ? (int(sum/d->result_len)+9*d->dc_avg)/10 : 0;
-  d->dc_avg=avg;
-  for(int i=0;i<d->result_len;++i) {
-    const int value=int(d->result[i])-avg;
-    if(value<-32768 || value>32767) ++dc_clipped;
-    const int bounded=std::max(-32768,std::min(32767,value));
-    d->result[i]=static_cast<int16_t>(bounded);
-    post_dc.add(bounded);
-  }
 }
 
 static void report_dsp_stats()
@@ -227,7 +212,7 @@ static void reset_demod_history(struct demod_state *d)
   memset(d->lp_q_hist,0,sizeof(d->lp_q_hist));
   memset(d->droop_i_hist,0,sizeof(d->droop_i_hist));
   memset(d->droop_q_hist,0,sizeof(d->droop_q_hist));
-  if(experimental_dsp) experimental_rx.reset();
+  if(experimental_dsp) { experimental_rx.reset(); experimental_pcm.reset(); }
 }
 
 // Invalidate queued samples after retuning; the worker resets history on the
@@ -692,6 +677,8 @@ static void *demod_thread_fn(void *arg)
   auto *o=d->output_target;
   uint64_t last_sequence=0, last_generation=generation.load();
   auto last_report=std::chrono::steady_clock::now();
+  std::vector<double> fm_samples;
+  if(experimental_dsp) fm_samples.reserve(MAXIMUM_BUF_LENGTH/2/rtl_dsp::decimation+1);
   while(!exitflag) {
     pthread_mutex_lock(&d->ready_m);
     while(raw_queue.empty() && !exitflag)
@@ -708,13 +695,15 @@ static void *demod_thread_fn(void *arg)
     memcpy(d->lowpassed,block.iq.data(),block.iq.size()*sizeof(int16_t));
     d->lp_len=static_cast<int>(block.iq.size());
     if(experimental_dsp) {
-      d->result_len=0;
+      fm_samples.clear();
       for(int i=0;i<d->lp_len;i+=2) {
-        int16_t sample;
+        double sample;
         if(experimental_rx.push(d->lowpassed[i],d->lowpassed[i+1],sample))
-          d->result[d->result_len++]=sample;
+          fm_samples.push_back(sample);
       }
-      experimental_dc_and_measure(d);
+      d->result_len=static_cast<int>(fm_samples.size());
+      experimental_pcm.process(fm_samples.data(),fm_samples.size(),d->dc_block!=0,
+                               d->result,post_dc,dc_clipped);
     } else full_demod(d);
     pthread_rwlock_unlock(&d->rw);
     ++processed_blocks;
@@ -1200,7 +1189,7 @@ void open_rtlsdr_stream(dsd_opts *opts)
     } else experimental_width=12500;
     rtl_bandwidth=rtl_dsp::output_rate;
     experimental_rx.configure(experimental_width);
-    fprintf(stderr,"RTL DSP: experimental; IQ filter width %d Hz; direct 48000 S/s output\n",experimental_width);
+    fprintf(stderr,"RTL DSP: experimental; IQ filter width %d Hz; direct 48000 S/s output; floating-point FM/DC before PCM\n",experimental_width);
   } else fprintf(stderr,"RTL DSP: legacy; input BW %d Hz\n",rtl_bandwidth);
   bandwidth_multiplier=bandwidth_divisor/rtl_bandwidth;
   raw_queue.clear();
@@ -1208,6 +1197,7 @@ void open_rtlsdr_stream(dsd_opts *opts)
   output_drops=produced_samples=gaps=raw_highwater=output_highwater=0;
   generation=0;
   post_dc=rtl_dsp::Moments{}; dc_clipped=0;
+  experimental_pcm.reset();
 	volume_multiplier = 1; //moved to external handling to be more dynamic
 
 	//this needs to be initted first, then we set the parameters
