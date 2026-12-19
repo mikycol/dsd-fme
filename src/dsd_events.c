@@ -97,6 +97,11 @@ void push_event_history (Event_History_I * event_struct)
 void write_event_to_log_file (dsd_opts * opts, dsd_state * state, uint8_t slot, uint8_t swrite, char * event_string) //pass completed event string here that is in the struct
 {
 
+  // Suppress a delayed second flush of an already persisted history item.
+  Event_History_I *history = &state->event_history_s[slot];
+  int current = event_string == history->Event_History_Items[0].event_string;
+  if (current && history->Event_History_Items[0].write) return;
+
   //open log file
   FILE * event_log_file;
   event_log_file = fopen(opts->event_out_file, "a");
@@ -119,9 +124,12 @@ void write_event_to_log_file (dsd_opts * opts, dsd_state * state, uint8_t slot, 
       fprintf (event_log_file, " DSD-FME: %s \n", state->event_history_s[slot].Event_History_Items[0].internal_str);
 
     //flush and close log file
-    fflush (event_log_file);
-    fclose (event_log_file);
+    int failed = ferror(event_log_file);
+    if (fclose(event_log_file) != 0 || failed)
+      fprintf(stderr, "\nERROR: event log write failed\n");
+    else if (current) history->Event_History_Items[0].write = 1;
   }
+  else fprintf(stderr, "\nERROR: event log open failed\n");
 }
 
 // run once per loop to check for and push and update event history

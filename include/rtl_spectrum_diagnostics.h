@@ -9,7 +9,7 @@ namespace rtl_dsp {
 struct CenterEstimate {
   uint64_t windows=0;
   bool accepted=false;
-  double hz=0, concentration=0, snr_db=0;
+  double hz=0, concentration=0, snr_db=0, excess_dbfs=-200;
 };
 
 // Require repeated consistent estimates before moving. Reject ambiguous
@@ -118,6 +118,7 @@ public:
       const double excess=std::max(0.0,power[i]/windows-3*floor);
       sum+=excess; weighted+=hz*excess;
     }
+    m.excess_dbfs=dbfs(sum);
     if(sum>0) {
       m.hz=weighted/sum;
       m.snr_db=10*std::log10(sum/(floor*n));

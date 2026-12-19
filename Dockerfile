@@ -48,6 +48,7 @@ FROM ubuntu:24.04
 ARG DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    tzdata \
     libpulse0 \
     libsndfile1 \
     libfftw3-double3 \
@@ -69,7 +70,7 @@ COPY --from=builder /src/mbelib/README.md /usr/local/share/doc/mbelib/README.md
 
 RUN ldconfig
 
-ENV TERM=xterm-256color
+ENV TERM=xterm-256color DSD_LOG_MODE=summary DSD_STATS_INTERVAL=60
 
 WORKDIR /data
 
