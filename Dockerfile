@@ -70,7 +70,7 @@ COPY --from=builder /src/mbelib/README.md /usr/local/share/doc/mbelib/README.md
 
 RUN ldconfig
 
-ENV TERM=xterm-256color DSD_LOG_MODE=summary DSD_STATS_INTERVAL=60
+ENV TERM=xterm-256color
 
 WORKDIR /data
 

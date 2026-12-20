@@ -159,9 +159,6 @@ static constexpr std::size_t raw_capacity=32;
 static constexpr std::size_t output_capacity=96000;
 static std::atomic<uint64_t> input_sequence{0}, generation{0},
   dropped_blocks{0}, output_drops{0};
-#ifdef __linux__
-#include "rtl_status.hpp"
-#endif
 static bool experimental_dsp=false;
 static int experimental_width=12500;
 static rtl_dsp::Receiver experimental_rx;
@@ -176,13 +173,6 @@ static void update_experimental_afc()
   if(!m.windows) return;
   afc.update(m);
   experimental_rx.set_frequency_correction(afc.correction());
-#ifdef __linux__
-  rtl_status::offset.store(int(std::lround(m.hz)));
-  rtl_status::correction.store(int(std::lround(afc.correction())));
-  rtl_status::power.store(int(std::lround(10*m.excess_dbfs)));
-  if(m.accepted) ++rtl_status::accepted;
-  ++rtl_status::estimates;
-#endif
 }
 
 static void reset_demod_history(struct demod_state *d)
@@ -1267,9 +1257,6 @@ void open_rtlsdr_stream(dsd_opts *opts)
   /* Reset endpoint before we start reading from it (mandatory) */
 	verbose_reset_buffer(dongle.dev);
 
-#ifdef __linux__
-  if(experimental_dsp && !opts->use_ncurses_terminal) rtl_status::start();
-#endif
   pthread_create(&controller.thread, NULL, controller_thread_fn, (void*)(&controller));
   usleep(100000);
   pthread_create(&demod.thread, NULL, demod_thread_fn, (void*)(&demod));
@@ -1295,9 +1282,6 @@ void cleanup_rtlsdr_stream()
   safe_cond_signal(&output.ready, &output.ready_m);
   safe_cond_signal(&controller.hop, &controller.hop_m);
   pthread_join(controller.thread, NULL);
-#ifdef __linux__
-  rtl_status::stop();
-#endif
 
   //dongle_cleanup(&dongle);
   demod_cleanup(&demod);

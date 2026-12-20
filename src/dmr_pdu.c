@@ -278,15 +278,12 @@ void dmr_udp_comp_pdu (dsd_opts * opts, dsd_state * state, uint16_t len, uint8_t
 
 }
 
-static time_t decode_lrrp_position (dsd_opts * opts, dsd_state * state, uint16_t len, uint32_t source, uint32_t dest, uint8_t * DMR_PDU);
-
 //IP PDU header decode and port forward to appropriate decoder
 void decode_ip_pdu (dsd_opts * opts, dsd_state * state, uint16_t len, uint8_t * input)
 {
 
   uint8_t slot = state->currentslot;
 
-  time_t position_time = 0;
   //the IPv4 Header
   uint8_t version = input[0] >> 4; //may need to read ahead and get this value before coming here
   uint8_t ihl = input[0] & 0xF; //decompressed value is 0x05 (may need to check this before preceeding)
@@ -379,7 +376,7 @@ void decode_ip_pdu (dsd_opts * opts, dsd_state * state, uint16_t len, uint8_t * 
         lrrp_len = available_len;
 
       fprintf (stderr, "LRRP;");
-      position_time = decode_lrrp_position (opts, state, lrrp_len, src24, dst24, input + 28);
+      dmr_lrrp (opts, state, lrrp_len, src24, dst24, input + 28);
       state->event_history_s[slot].Event_History_Items[0].color_pair = 4; //Remus, add this line to a decode to change its line color
     }
     else if (port1 == 4004 && port2 == 4004)
@@ -550,7 +547,7 @@ void decode_ip_pdu (dsd_opts * opts, dsd_state * state, uint16_t len, uint8_t * 
       sprintf (state->dmr_lrrp_gps[slot], "P25 Tier 2 LOCN SRC(IP): %d.%d.%d.%d; DST(IP): %d.%d.%d.%d; ",
                input[12], input[13], input[14], input[15], input[16], input[17], input[18], input[19]);
       fprintf (stderr, "P25 Tier 2 Location Service;"); //LRRP
-      position_time = decode_lrrp_position (opts, state, len, src24, dst24, input+28); //same offsets as DMR variety (unknown)
+      dmr_lrrp (opts, state, len, src24, dst24, input+28); //same offsets as DMR variety (unknown)
     }
     else if (port1 == 49199 && port2 == 49199)
     {
@@ -587,35 +584,11 @@ void decode_ip_pdu (dsd_opts * opts, dsd_state * state, uint16_t len, uint8_t * 
 
   watchdog_event_datacall (opts, state, src24, dst24, state->dmr_lrrp_gps[slot], slot);
 
-  // The next PDU can replace this item before the source changes.
-  if (position_time > 0 && opts->event_out_file[0])
-  {
-    Event_History_I *history = &state->event_history_s[slot];
-    struct tm local;
-    char stamp[32];
-    if (localtime_r(&position_time, &local) &&
-        strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M:%S", &local))
-    {
-      history->Event_History_Items[0].event_time = position_time;
-      snprintf(history->Event_History_Items[0].event_string,
-               sizeof(history->Event_History_Items[0].event_string),
-               "%s %s", stamp, state->dmr_lrrp_gps[slot]);
-      int sync = state->lastsynctype;
-      int tdma = (sync >= 10 && sync <= 13) || sync == 35 || sync == 36;
-      write_event_to_log_file(opts, state, slot, tdma, history->Event_History_Items[0].event_string);
-    }
-  }
 }
 
 //The contents of this function are mostly trial and error
 void dmr_lrrp (dsd_opts * opts, dsd_state * state, uint16_t len, uint32_t source, uint32_t dest, uint8_t * DMR_PDU)
 {
-  (void)decode_lrrp_position(opts, state, len, source, dest, DMR_PDU);
-}
-
-static time_t decode_lrrp_position (dsd_opts * opts, dsd_state * state, uint16_t len, uint32_t source, uint32_t dest, uint8_t * DMR_PDU)
-{
-  time_t position_time = 0;
 
   uint16_t message_len = 0;
   uint8_t slot = state->currentslot;
@@ -858,13 +831,11 @@ static time_t decode_lrrp_position (dsd_opts * opts, dsd_state * state, uint16_t
         fprintf (stderr, " Track: %d%s", degrees, deg_glyph);
       }
 
-      // Share a single reception time with the IP event writer.
-      if (lat_fin != 0.0 && lon_fin != 0.0) position_time = time(NULL);
       //write to LRRP file, if a lat/lon is present
       if (opts->lrrp_file_output == 1 && lat_fin != 0.0f && lon_fin != 0.0f)
       {
         char received[32];
-        time_t now = position_time;
+        time_t now = time(NULL);
         struct tm local;
         int have_received = localtime_r(&now, &local) != NULL &&
                             lrrp_format_received_time(&local, received, sizeof(received));
@@ -888,11 +859,8 @@ static time_t decode_lrrp_position (dsd_opts * opts, dsd_state * state, uint16_t
           fprintf (pFile, "%d\t",degrees);
 
           fprintf (pFile, "\n");
-          int failed = ferror(pFile);
-          if (fclose(pFile) != 0 || failed)
-            fprintf(stderr, "\nERROR: LRRP TSV write failed\n");
+          fclose (pFile);
         }
-        else fprintf(stderr, "\nERROR: LRRP TSV open or timestamp failed\n");
       }
 
       //save to string for ncurses
@@ -938,7 +906,6 @@ static time_t decode_lrrp_position (dsd_opts * opts, dsd_state * state, uint16_t
 
   fprintf (stderr, "%s", KNRM);
 
-  return position_time;
 }
 
 void dmr_locn (dsd_opts * opts, dsd_state * state, uint16_t len, uint8_t * DMR_PDU)
