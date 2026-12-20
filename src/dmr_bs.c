@@ -7,6 +7,7 @@
  *-----------------------------------------------------------------------------*/
 
 #include "dsd.h"
+#include "dmr_stats.h"
 #include "dmr_log.h"
 #include "dmr_const.h"
 
@@ -96,6 +97,7 @@ void dmrBS (dsd_opts * opts, dsd_state * state)
 
   //Run Loop while the getting is good
   while (loop == 1) {
+    dmr_stats_poll();
 
   if (exitflag == 1)
   {
@@ -261,6 +263,7 @@ void dmrBS (dsd_opts * opts, dsd_state * state)
   //reset vc counters to 1 if new voice sync frame on each slot
   if ( strcmp (sync, DMR_BS_VOICE_SYNC) == 0)
   {
+    dmr_stats_sync(0);
     if (internalslot == 0) vc1 = 1;
     if (internalslot == 1) vc2 = 1;
   }

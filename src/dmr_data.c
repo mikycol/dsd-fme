@@ -16,12 +16,14 @@
  */
 
 #include "dsd.h"
+#include "dmr_stats.h"
 #include "dmr_log.h"
 
 void
 dmr_data_sync (dsd_opts * opts, dsd_state * state)
 {
 
+  dmr_stats_sync(1);
   int i, dibit;
   int *dibit_p;
   char sync[25];
@@ -310,6 +312,7 @@ dmr_data_sync (dsd_opts * opts, dsd_state * state)
   if (SlotTypeOk == 0 || cach_okay != 1)
   {
     dmr_trace("%s", KRED);
+    dmr_stats_fec(1);
     dmr_trace("| CACH/Burst FEC ERR");
     dmr_trace("%s", KNRM);
     dmr_trace("\n");

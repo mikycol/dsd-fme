@@ -11,5 +11,27 @@ use full. Unknown nonempty values also print a warning.
 
 Startup messages, file errors, other protocols and shared subsystems retain
 their ordinary output. This is not a global stderr filter or a privacy filter.
-No statistics timer is enabled. The -J and -L files are independent of verbosity.
+Statistics are opt-in. The -J and -L files are independent of verbosity.
 Use 'sh tests/dmr_log_test.sh' to exercise the logging helpers.
+
+## DMR_STATS
+
+Set DSD_STATS_INTERVAL to 1..86400 seconds, e.g. 60. Unset, empty or 0
+disables reporting. Independent of full/normal/quiet. The decoder polls a
+monotonic clock while scanning and processing bursts. No extra thread:
+a blocked input or long decoder call can delay a report. elapsed_ms is
+the observed interval. partial=1 denotes a final report at orderly shutdown.
+
+- sync: data burst processing attempts plus voice sync entries (not every
+  voice continuation). data_sync counts only the data path.
+- sync_err: data bursts flagged by CACH/slot or burst FEC/CRC, once per
+  burst. Use data_sync as denominator, only when positive.
+- fec_err, crc_err: diagnostic occurrences including control checks
+  (SLCO, FLCO, multi-block and late entry). Several can occur per burst.
+- no_sync: first search timeout after DMR activity. Repeated idle scans
+  do not inflate this counter. Lock state persists across reports.
+- lrrp: reports reaching the LRRP notification stage. positions is the
+  subset passing the TSV coordinate condition, independent of file I/O.
+
+Counters reset each interval. They are not counts of raw console lines,
+file appends, unique devices or missed transmissions. No AFC or IQ metrics.

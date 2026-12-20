@@ -7,6 +7,7 @@
  *-----------------------------------------------------------------------------*/
 
 #include "dsd.h"
+#include "dmr_stats.h"
 #include "dmr_log.h"
 #include "bp.h"
 
@@ -1447,6 +1448,7 @@ void dmr_block_assembler (dsd_opts * opts, dsd_state * state, uint8_t block_byte
       else
       {
         dmr_trace("%s", KRED);
+        dmr_stats_crc(0);
         dmr_trace("\n Slot %d - Multi Block PDU Message CRC32 ERR", slot+1);
 
         dmr_trace("%s", KNRM);
@@ -1580,6 +1582,7 @@ void dmr_block_assembler (dsd_opts * opts, dsd_state * state, uint8_t block_byte
       else
       {
         dmr_trace("%s", KRED);
+        dmr_stats_crc(0);
         dmr_trace("\n Slot %d - Multi Block Control Message CRC16 ERR", slot+1);
 
         //debug print

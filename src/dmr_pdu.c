@@ -7,6 +7,7 @@
  *-----------------------------------------------------------------------------*/
 
 #include "dsd.h"
+#include "dmr_stats.h"
 #include "dmr_log.h"
 #include "lrrp_timestamp.h"
 
@@ -859,6 +860,7 @@ static time_t decode_lrrp_position (dsd_opts * opts, dsd_state * state, uint16_t
         dmr_trace(" Track: %d%s", degrees, deg_glyph);
       }
 
+      dmr_stats_lrrp(lat_fin != 0.0 && lon_fin != 0.0);
       dmr_log_event(lat ? "position" : is_request ? "request" :
                     is_response ? "response" : "other", slot);
       // Share a single reception time with the IP event writer.

@@ -13,6 +13,7 @@
 //TODO: Test UDT NMEA and LIP Decoders with Real World Samples (if/when available)
 
 #include "dsd.h"
+#include "dmr_stats.h"
 #include "dmr_log.h"
 
 uint32_t dmr_flc_rs_calc(uint8_t * input)
@@ -754,6 +755,7 @@ void dmr_data_burst_handler(dsd_opts * opts, dsd_state * state, uint8_t info[196
   if (IrrecoverableErrors != 0 && databurst != 0x08 && databurst != 0x09) //&& databurst != 0x05
   {
     dmr_trace("%s", KRED);
+    dmr_stats_fec(databurst != 0xEB);
     dmr_trace(" (FEC ERR)");
     dmr_trace("%s", KNRM);
   }
@@ -799,6 +801,7 @@ void dmr_data_burst_handler(dsd_opts * opts, dsd_state * state, uint8_t info[196
   if (IrrecoverableErrors == 0 && CRCCorrect == 0 && is_ras == 0 && databurst != 0x09 && databurst != 0x05)
   {
     dmr_trace("%s", KRED);
+    dmr_stats_crc(databurst != 0xEB);
     dmr_trace(" (CRC ERR) ");
     dmr_trace("%s", KNRM);
   }

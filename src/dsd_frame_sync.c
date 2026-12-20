@@ -16,6 +16,7 @@
  */
 
 #include "dsd.h"
+#include "dmr_stats.h"
 #include "dmr_log.h"
 static int dmr_sync_logged;
 #include <limits.h>
@@ -249,6 +250,7 @@ getFrameSync (dsd_opts * opts, dsd_state * state)
   while (sync == 0)
     {
 
+      if ((t & 255) == 0) dmr_stats_poll();
       t++;
 
       //run ncurses printer more frequently when no sync to speed up responsiveness of it during no sync period
@@ -1405,6 +1407,7 @@ getFrameSync (dsd_opts * opts, dsd_state * state)
 
           if (synctest_pos >= 1800)
             {
+              dmr_stats_loss();
               if ((opts->errorbars == 1) && (opts->verbose > 1) && (state->carrier == 1))
                 {
                   if (dmr_sync_logged)

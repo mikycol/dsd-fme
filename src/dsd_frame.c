@@ -16,6 +16,7 @@
  */
 
 #include "dsd.h"
+#include "dmr_stats.h"
 #if !defined(NULL)
 #define NULL 0
 #endif
@@ -144,6 +145,7 @@ processFrame (dsd_opts * opts, dsd_state * state)
       if ( (state->synctype == 11) || (state->synctype == 12) || (state->synctype == 32) ) //DMR Voice Modes
       {
 
+        dmr_stats_sync(0);
         sprintf (state->fsubtype, " VOICE        ");
         if (opts->dmr_stereo == 0 && state->synctype < 32)
         {

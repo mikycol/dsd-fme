@@ -10,6 +10,7 @@
  *-----------------------------------------------------------------------------*/
 
 #include "dsd.h"
+#include "dmr_stats.h"
 #include "dmr_log.h"
 
 //combined flco handler (vlc, tlc, emb), minus the superfluous structs and strings
@@ -924,6 +925,7 @@ void dmr_flco (dsd_opts * opts, dsd_state * state, uint8_t lc_bits[], uint32_t C
     if (type != 3) dmr_trace("\n");
     dmr_trace("%s", KRED);
     dmr_trace(" SLOT %d", state->currentslot+1);
+    dmr_stats_fec(0);
     dmr_trace(" FLCO FEC ERR ");
     dmr_trace("%s", KNRM);
   }
@@ -1091,6 +1093,7 @@ uint8_t dmr_cach (dsd_opts * opts, dsd_state * state, uint8_t cach_bits[25])
       else if (opts->payload == 1 && state->dmrburstR == 16 && state->currentslot == 1) ; //no line break if current slot is voice with payload enabled
       else dmr_trace("\n");
       dmr_trace("%s", KRED);
+      dmr_stats_crc(0);
       dmr_trace(" SLCO CRC ERR");
       dmr_trace("%s", KNRM);
       if (opts->payload == 1 && state->dmrburstL == 16 && state->currentslot == 0) //if current slot is voice with payload enabled

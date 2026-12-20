@@ -7,6 +7,7 @@
  *-----------------------------------------------------------------------------*/
 
 #include "dsd.h"
+#include "dmr_stats.h"
 #include "dmr_log.h"
 
 static unsigned long long int next_iv_32[2] = {0,0};
@@ -195,7 +196,7 @@ void dmr_late_entry_mi (dsd_opts * opts, dsd_state * state)
         dmr_trace(" Slot 1 PI/LFSR and Late Entry MI Mismatch - %08llX : %08llX ", state->payload_mi, mi_final);
         if (mi_crc_ok == 1) state->payload_mi = mi_final;
         if (mi_crc_ok == 1) dmr_trace("(CRC OK)");
-        else dmr_trace("(CRC ERR)");
+        else { dmr_stats_crc(0); dmr_trace("(CRC ERR)"); }
         dmr_trace("\n");
         dmr_trace("%s", KNRM);
       }
@@ -225,7 +226,7 @@ void dmr_late_entry_mi (dsd_opts * opts, dsd_state * state)
         dmr_trace(" Slot 2 PI/LFSR and Late Entry MI Mismatch - %08llX : %08llX ", state->payload_miR, mi_final);
         if (mi_crc_ok == 1) state->payload_miR = mi_final;
         if (mi_crc_ok == 1) dmr_trace("(CRC OK)");
-        else dmr_trace("(CRC ERR)");
+        else { dmr_stats_crc(0); dmr_trace("(CRC ERR)"); }
         dmr_trace("\n");
         dmr_trace("%s", KNRM);
       }
@@ -597,6 +598,7 @@ void dmr_sbrc (dsd_opts * opts, dsd_state * state, uint8_t power)
         sbrcpl |= sbrc_interleaved[i] & 1;
       }
       if (opts->payload == 0) dmr_trace("\n");
+      dmr_stats_fec(0);
       dmr_trace("%s SLOT %d SB/RC (FEC ERR) E:%d; I:%08X D:%03X; %s ", KRED, slot+1, irr_err, sbrcpl, sbrc_hex, KNRM);
       if (opts->payload == 1) dmr_trace("\n");
     }
@@ -646,6 +648,7 @@ void dmr_sbrc (dsd_opts * opts, dsd_state * state, uint8_t power)
         sbrcpl |= sbrc_interleaved[i] & 1;
       }
       if (opts->payload == 0) dmr_trace("\n");
+      dmr_stats_fec(0);
       dmr_trace("%s SLOT %d SB/RC (FEC ERR) E:%d; I:%08X D:%03X; %s ", KRED, slot+1, irr_err, sbrcpl, sbrc_hex, KNRM);
       if (opts->payload == 1) dmr_trace("\n");
     }

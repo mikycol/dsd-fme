@@ -18,6 +18,7 @@
  #define _MAIN
 
  #include "dsd.h"
+#include "dmr_stats.h"
 #include "dmr_log.h"
 enum dmr_log_mode dmr_logging = DMR_FULL;
  #include "p25p1_const.h"
@@ -1782,6 +1783,7 @@ enum dmr_log_mode dmr_logging = DMR_FULL;
  //test P25 moto alias by loading in test vectors captured from a system and dumped on forum (see dsd_gps.c)
  // apx_embedded_alias_test_phase1(opts, state); //enable this to run test
  
+     dmr_stats_init(getenv("DSD_STATS_INTERVAL"));
      while (!exitflag)
      {
  
@@ -1830,6 +1832,7 @@ enum dmr_log_mode dmr_logging = DMR_FULL;
  void
  cleanupAndExit (dsd_opts * opts, dsd_state * state)
  {
+   dmr_stats_finish();
    // Signal that everything should shutdown.
    exitflag = 1;
  
