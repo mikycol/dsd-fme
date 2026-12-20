@@ -7,6 +7,7 @@
  *-----------------------------------------------------------------------------*/
 
 #include "dsd.h"
+#include "dmr_log.h"
 #include "lrrp_timestamp.h"
 
 //convert a value that is stored as a string decimal into a decimal uint16_t
@@ -35,12 +36,12 @@ void utf16_to_text (dsd_state * state, uint8_t wr, uint16_t len, uint8_t * input
     // fprintf (stderr, " %04X; ", ch16); //debug for raw values to check grouping for offset
 
     if (ch16 >= 0x20 && ch16 != 0x040D) //if not a linebreak or terminal commmands
-      fprintf (stderr, "%lc", ch16);
+      dmr_trace("%lc", ch16);
     else if (ch16 == 0) //if padding (0 could also indicate end of text terminator?)
-      fprintf (stderr, "_");
+      dmr_trace("_");
     else if (ch16 == 0x040D) //Ѝ or 0x040D may be ETLF
-      fprintf (stderr, " / ");
-    else fprintf (stderr, "-");
+      dmr_trace(" / ");
+    else dmr_trace("-");
 
     //convert to ascii range (will break eastern langauge, but can't do much about that right now)
     char c[2]; c[0] = (char)input[i+1]; c[1] = 0;
@@ -67,7 +68,7 @@ void utf16_to_text (dsd_state * state, uint8_t wr, uint16_t len, uint8_t * input
 void utf8_to_text (dsd_state * state, uint8_t wr, uint16_t len, uint8_t * input)
 {
   uint8_t slot = state->currentslot;
-  fprintf (stderr, "\n UTF8 Text: ");
+  dmr_trace("\n UTF8 Text: ");
 
   if (wr == 1)
     sprintf (state->event_history_s[slot].Event_History_Items[0].text_message, "%s", ""); //full text string
@@ -75,12 +76,12 @@ void utf8_to_text (dsd_state * state, uint8_t wr, uint16_t len, uint8_t * input)
   for (uint16_t i = 0; i < len; i++)
   {
     if (input[i] >= 0x20 && input[i] < 0x7F) //if not a linebreak or terminal commmands
-      fprintf (stderr, "%c", input[i]);
+      dmr_trace("%c", input[i]);
     else if (input[i] == 0) //if padding (0 could also indicate end of text terminator?)
-      fprintf (stderr, "_");
+      dmr_trace("_");
     // else if (input[i] == 0x03) //ASCII end of text (observed on the NMEA LOCN ones anyways)
     //   break;
-    else fprintf (stderr, "-");
+    else dmr_trace("-");
 
     
     char c = input[i];
@@ -244,8 +245,8 @@ void dmr_udp_comp_pdu (dsd_opts * opts, dsd_state * state, uint16_t len, uint8_t
     sprintf (portstring[1], "%s", "Manufacturer Specific");
   }
 
-  fprintf (stderr, "\n Compressed IP Idx: %d; Opcode: %d; Src Idx: %d (%s); Dst Idx: %d (%s); ", ipid, opcode, said, addrstring[0], daid, addrstring[1]);
-  fprintf (stderr, "\n Src Port Idx: %d (%s); Dst Port Idx: %d (%s); ", spid, portstring[0], dpid, portstring[1]);
+  dmr_trace("\n Compressed IP Idx: %d; Opcode: %d; Src Idx: %d (%s); Dst Idx: %d (%s); ", ipid, opcode, said, addrstring[0], daid, addrstring[1]);
+  dmr_trace("\n Src Port Idx: %d (%s); Dst Port Idx: %d (%s); ", spid, portstring[0], dpid, portstring[1]);
 
   //sanity check
   if (len > ptr)
@@ -261,7 +262,7 @@ void dmr_udp_comp_pdu (dsd_opts * opts, dsd_state * state, uint16_t len, uint8_t
     unpack_byte_array_into_bit_array(DMR_PDU+ptr, bits, len*sizeof(uint8_t));
     lip_protocol_decoder(opts, state, bits);
   }
-  else fprintf (stderr, "Unknown Decode Format;");
+  else dmr_trace("Unknown Decode Format;");
 
   uint8_t slot = 0;
   if (state->currentslot == 1)
@@ -300,17 +301,17 @@ void decode_ip_pdu (dsd_opts * opts, dsd_state * state, uint16_t len, uint8_t * 
   uint16_t hsum = (input[10] << 8) | input[11];
 
   if (opts->payload == 1)
-    fprintf (stderr, "\n IPv%d; IHL: %d; Type of Service: %d; Total Len: %d; IP ID: %04X; Flags: %X;\n Fragment Offset: %d; TTL: %d; Protocol: 0x%02X; Checksum: %04X; PDU Len: %d;", version, ihl, tos, tlen, iden, ipf, offset, ttl, prot, hsum, len);
+    dmr_trace("\n IPv%d; IHL: %d; Type of Service: %d; Total Len: %d; IP ID: %04X; Flags: %X;\n Fragment Offset: %d; TTL: %d; Protocol: 0x%02X; Checksum: %04X; PDU Len: %d;", version, ihl, tos, tlen, iden, ipf, offset, ttl, prot, hsum, len);
 
   //take a look at the src, dst, and port indicated (assuming both ports will match)
   uint32_t src24 = (input[13] << 16) | (input[14] << 8) | input[15];
   uint32_t dst24 = (input[17] << 16) | (input[18] << 8) | input[19];
   uint16_t port1 = (input[20] << 8) | input[21];
   uint16_t port2 = (input[22] << 8) | input[23];
-  fprintf (stderr, "\n SRC(24): %08d; IP: %03d.%03d.%03d.%03d; ", src24, input[12], input[13], input[14], input[15]);
-  if (prot == 0x11) fprintf (stderr, "Port: %04d; ", port1);
-  fprintf (stderr, "\n DST(24): %08d; IP: %03d.%03d.%03d.%03d; ", dst24, input[16], input[17], input[18], input[19]);
-  if (prot == 0x11) fprintf (stderr, "Port: %04d; ", port2);
+  dmr_trace("\n SRC(24): %08d; IP: %03d.%03d.%03d.%03d; ", src24, input[12], input[13], input[14], input[15]);
+  if (prot == 0x11) dmr_trace("Port: %04d; ", port1);
+  dmr_trace("\n DST(24): %08d; IP: %03d.%03d.%03d.%03d; ", dst24, input[16], input[17], input[18], input[19]);
+  if (prot == 0x11) dmr_trace("Port: %04d; ", port2);
 
   //IP Protocol List: https://en.wikipedia.org/wiki/List_of_IP_protocol_numbers
   if (prot == 0x01) //ICMP
@@ -318,25 +319,25 @@ void decode_ip_pdu (dsd_opts * opts, dsd_state * state, uint16_t len, uint8_t * 
     uint8_t icmp_type = input[20];
     uint8_t icmp_code = input[21];
     uint16_t icmp_chk = port2;
-    fprintf (stderr, "\n ICMP Protocol; Type: %02X; Code: %02X; Checksum: %02X;", icmp_type, icmp_code, icmp_chk);
+    dmr_trace("\n ICMP Protocol; Type: %02X; Code: %02X; Checksum: %02X;", icmp_type, icmp_code, icmp_chk);
     if (icmp_type == 3)
     {
-      fprintf (stderr, " Destination");
+      dmr_trace(" Destination");
       if (icmp_code == 0)
-        fprintf (stderr, " Network");
+        dmr_trace(" Network");
       else if (icmp_code == 1)
-        fprintf (stderr, " Host");
+        dmr_trace(" Host");
       else if (icmp_code == 2)
-        fprintf (stderr, " Protocol");
+        dmr_trace(" Protocol");
       else if (icmp_code == 3)
-        fprintf (stderr, " Port");
-      fprintf (stderr, " Unreachable;");
+        dmr_trace(" Port");
+      dmr_trace(" Unreachable;");
     }
     //see: https://en.wikipedia.org/wiki/Internet_Control_Message_Protocol
     //look at attached message, if present
     if (input[28] == 0x45) //if another chained IPv4 header and/or message
     {
-      fprintf (stderr, "\n ------------Attached Message-------------");
+      dmr_trace("\n ------------Attached Message-------------");
       decode_ip_pdu(opts, state, len-28, input+28);
     }
 
@@ -346,14 +347,14 @@ void decode_ip_pdu (dsd_opts * opts, dsd_state * state, uint16_t len, uint8_t * 
   {
     uint16_t udp_len = (input[24] << 8) | input[25]; //This UDP Length information element is the length in bytes of this user datagram including this header and the application data (no IP header)
     uint16_t udp_chk = (input[26] << 8) | input[27];
-    fprintf (stderr, "\n UDP Protocol; Datagram Len: %d; UDP Checksum: %04X; ", udp_len, udp_chk);
+    dmr_trace("\n UDP Protocol; Datagram Len: %d; UDP Checksum: %04X; ", udp_len, udp_chk);
 
     //if dst port and src prt don't match, then make it so
     if (port2 != port1) port1 = port2;
 
     if (port1 == 231 && port2 == 231)
     {
-      fprintf (stderr, "Cellocator;");
+      dmr_trace("Cellocator;");
       sprintf (state->dmr_lrrp_gps[slot], "Cellocator SRC: %d; DST: %d;", src24, dst24);
       if (len > 28)
         decode_cellocator(opts, state, input+28, len-28);
@@ -378,19 +379,19 @@ void decode_ip_pdu (dsd_opts * opts, dsd_state * state, uint16_t len, uint8_t * 
       if (lrrp_len > available_len)
         lrrp_len = available_len;
 
-      fprintf (stderr, "LRRP;");
+      dmr_trace("LRRP;");
       position_time = decode_lrrp_position (opts, state, lrrp_len, src24, dst24, input + 28);
       state->event_history_s[slot].Event_History_Items[0].color_pair = 4; //Remus, add this line to a decode to change its line color
     }
     else if (port1 == 4004 && port2 == 4004)
     {
-      fprintf (stderr, "XCMP;");
+      dmr_trace("XCMP;");
       sprintf (state->dmr_lrrp_gps[slot], "XCMP SRC: %d; DST: %d;", src24, dst24);
       state->event_history_s[slot].Event_History_Items[0].color_pair = 4; //Remus, add this line to a decode to change its line color
     }
     else if (port1 == 4005 && port2 == 4005)
     {
-      fprintf (stderr, "ARS;");
+      dmr_trace("ARS;");
       //TODO: ARS Decoder
       sprintf (state->dmr_lrrp_gps[slot], "ARS SRC: %d; DST: %d; ", src24, dst24);
       utf8_to_text(state, 0, 10, input+28); //seen some ARS radio IDs in ASCII/ISO7/UTF8 format here
@@ -398,8 +399,8 @@ void decode_ip_pdu (dsd_opts * opts, dsd_state * state, uint16_t len, uint8_t * 
     else if (port1 == 4007 && port2 == 4007)
     {
       int tms_len = (input[28] << 8) | input[29];
-      fprintf (stderr, " TMS ");
-      fprintf (stderr, "Len: %d; ", tms_len);
+      dmr_trace(" TMS ");
+      dmr_trace("Len: %d; ", tms_len);
 
       //loosely based on information found here: https://github.com/OK-DMR/ok-dmrlib/blob/master/okdmr/dmrlib/motorola/text_messaging_service.py
       //look at header and any optional values (simplified version)
@@ -407,7 +408,7 @@ void decode_ip_pdu (dsd_opts * opts, dsd_state * state, uint16_t len, uint8_t * 
       uint8_t tms_hdr = input[tms_ptr++]; //first header
       uint8_t tms_ack = (tms_hdr >> 0) & 0xF;
       if (opts->payload == 1)
-        fprintf (stderr, "HDR: %02X; ", tms_hdr);
+        dmr_trace("HDR: %02X; ", tms_hdr);
 
       //optional address len and address value
       uint8_t tms_adl = input[tms_ptr++];
@@ -417,12 +418,12 @@ void decode_ip_pdu (dsd_opts * opts, dsd_state * state, uint16_t len, uint8_t * 
         //so, to get the decoder to work, we well go back one byte and zero it out
         tms_ptr--; //back up one position
         input[tms_ptr] = 0;
-        fprintf (stderr, "Address Len: %d; Address: ", tms_adl);
+        dmr_trace("Address Len: %d; Address: ", tms_adl);
         utf16_to_text(state, 1, tms_adl-4, input+tms_ptr); //addresses seem to have an extra .4 value on end (4 octets)
         input[tms_ptr] = tms_adl; //restore this byte
         tms_ptr += tms_adl; //the len value seems to include the len byte
         tms_ptr += 1; //advance the ptr back to negate the negation
-        fprintf (stderr, "; ");
+        dmr_trace("; ");
       }
 
       //any additional headers (don't care)
@@ -432,7 +433,7 @@ void decode_ip_pdu (dsd_opts * opts, dsd_state * state, uint16_t len, uint8_t * 
         uint8_t tms_b1 = input[tms_ptr++];
         uint8_t tms_b2 = input[tms_ptr];
         if (opts->payload == 1)
-          fprintf (stderr, "B1: %02X; B2: %02X; ", tms_b1, tms_b2);
+          dmr_trace("B1: %02X; B2: %02X; ", tms_b1, tms_b2);
         tms_more = tms_b1 >> 7;
         if (tms_more) tms_ptr++;
       }
@@ -455,8 +456,8 @@ void decode_ip_pdu (dsd_opts * opts, dsd_state * state, uint16_t len, uint8_t * 
 
         //debug
         if (opts->payload == 1)
-          fprintf (stderr, "Ptr: %d; Len: %d;", tms_ptr, tms_len);
-        fprintf (stderr, "\n Text: ");
+          dmr_trace("Ptr: %d; Len: %d;", tms_ptr, tms_len);
+        dmr_trace("\n Text: ");
         utf16_to_text(state, 1, tms_len, input+tms_ptr);
 
         input[tms_ptr] = temp; //restore byte
@@ -465,33 +466,33 @@ void decode_ip_pdu (dsd_opts * opts, dsd_state * state, uint16_t len, uint8_t * 
       else
       {
         strcat (state->dmr_lrrp_gps[slot], "Acknowledgment;");
-        fprintf (stderr, "Acknowledgment;");
+        dmr_trace("Acknowledgment;");
       }
     }
     else if (port1 == 4008 && port2 == 4008)
     {
-      fprintf (stderr, "Telemetry;");
+      dmr_trace("Telemetry;");
       sprintf (state->dmr_lrrp_gps[slot], "Telemetry SRC: %d; DST: %d;", src24, dst24);
     }
     else if (port1 == 4009 && port2 == 4009)
     {
-      fprintf (stderr, "OTAP;");
+      dmr_trace("OTAP;");
       sprintf (state->dmr_lrrp_gps[slot], "OTAP SRC: %d; DST: %d;", src24, dst24);
     }
     else if (port1 == 4012 && port2 == 4012)
     {
-      fprintf (stderr, "Battery Management;");
+      dmr_trace("Battery Management;");
       sprintf (state->dmr_lrrp_gps[slot], "Batt. Man. SRC: %d; DST: %d;", src24, dst24);
     }
     else if (port1 == 4013 && port2 == 4013)
     {
-      fprintf (stderr, "Job Ticket Server;");
+      dmr_trace("Job Ticket Server;");
       sprintf (state->dmr_lrrp_gps[slot], "JTS SRC: %d; DST: %d;", src24, dst24);
     }
     else if (port1 == 4069 && port2 == 4069)
     {
       //https://trbonet.com/kb/how-to-configure-dt500-and-mobile-radio-to-work-with-scada-sensors/
-      fprintf (stderr, "TRBOnet SCADA;");
+      dmr_trace("TRBOnet SCADA;");
       sprintf (state->dmr_lrrp_gps[slot], "SCADA SRC: %d; DST: %d;", src24, dst24);
     }
     //ETSI specific -- unknown entry value, assuming +28
@@ -501,7 +502,7 @@ void decode_ip_pdu (dsd_opts * opts, dsd_state * state, uint16_t len, uint8_t * 
       if (len > 29)
         len -= 29;
 
-      fprintf (stderr, "ETSI TMS;");
+      dmr_trace("ETSI TMS;");
       sprintf (state->dmr_lrrp_gps[slot], "ETSI TMS SRC: %d; DST: %d; ", src24, dst24);
       utf16_to_text(state, 1, len, input+28);
     }
@@ -509,7 +510,7 @@ void decode_ip_pdu (dsd_opts * opts, dsd_state * state, uint16_t len, uint8_t * 
     else if (port1 == 5007 && port2 == 5007)
     {
 
-      fprintf (stderr, "VTX STD TMS; ");
+      dmr_trace("VTX STD TMS; ");
 
       int tmslen = input[28];
 
@@ -518,11 +519,11 @@ void decode_ip_pdu (dsd_opts * opts, dsd_state * state, uint16_t len, uint8_t * 
       //the sample has a len of 14 utf-16 chars, corresponding to the found 0x0E value
       if (opts->payload == 1)
       {
-        fprintf (stderr, "Len: %03d; ", tmslen);
-        fprintf (stderr, "??: ");
+        dmr_trace("Len: %03d; ", tmslen);
+        dmr_trace("??: ");
         for (int i = 0; i < 8; i++)
-          fprintf (stderr, "%02X", input[i+29]);
-        fprintf (stderr, "; Text: ");
+          dmr_trace("%02X", input[i+29]);
+        dmr_trace("; Text: ");
       }
 
       sprintf (state->dmr_lrrp_gps[slot], "VTX TMS SRC: %d; DST: %d; ", src24, dst24);
@@ -543,32 +544,32 @@ void decode_ip_pdu (dsd_opts * opts, dsd_state * state, uint16_t len, uint8_t * 
     {
       sprintf (state->dmr_lrrp_gps[slot], "P25 Atlas SRC(IP): %d.%d.%d.%d; DST(IP): %d.%d.%d.%d; ",
                input[12], input[13], input[14], input[15], input[16], input[17], input[18], input[19]);
-      fprintf (stderr, "Atlas Data Registration Server;"); //EF Johnson Atlas
+      dmr_trace("Atlas Data Registration Server;"); //EF Johnson Atlas
     }
     else if (port1 == 49198 && port2 == 49198)
     {
       sprintf (state->dmr_lrrp_gps[slot], "P25 Tier 2 LOCN SRC(IP): %d.%d.%d.%d; DST(IP): %d.%d.%d.%d; ",
                input[12], input[13], input[14], input[15], input[16], input[17], input[18], input[19]);
-      fprintf (stderr, "P25 Tier 2 Location Service;"); //LRRP
+      dmr_trace("P25 Tier 2 Location Service;"); //LRRP
       position_time = decode_lrrp_position (opts, state, len, src24, dst24, input+28); //same offsets as DMR variety (unknown)
     }
     else if (port1 == 49199 && port2 == 49199)
     {
       sprintf (state->dmr_lrrp_gps[slot], "P25 Inter-KMF Interface SRC(IP): %d.%d.%d.%d; DST(IP): %d.%d.%d.%d; ",
                input[12], input[13], input[14], input[15], input[16], input[17], input[18], input[19]);
-      fprintf (stderr, "P25 Inter-KMF Interface;");
+      dmr_trace("P25 Inter-KMF Interface;");
     }
     else if (port1 == 64414 && port2 == 64414)
     {
       sprintf (state->dmr_lrrp_gps[slot], "OTAR SRC(IP): %d.%d.%d.%d; DST(IP): %d.%d.%d.%d; ",
                input[12], input[13], input[14], input[15], input[16], input[17], input[18], input[19]);
-      fprintf (stderr, "P25 OTAR;");
+      dmr_trace("P25 OTAR;");
       p25_decode_otar(opts, state, input+28, len-28); //needs the +2 offset as well here?
     }
     else
     {
       sprintf (state->dmr_lrrp_gps[slot], "IP SRC: %d.%d.%d.%d:%d; DST: %d.%d.%d.%d:%d; Unknown UDP Port;", input[12], input[13], input[14], input[15], port1, input[16], input[17], input[18], input[19], port2);
-      fprintf (stderr, "Unknown UDP Port;");
+      dmr_trace("Unknown UDP Port;");
       // if (len > 28) //default catch all (debug only)
       //   utf8_to_text(state, 0, len-28, input+28);
       // else utf8_to_text(state, 0, len, input+28);
@@ -579,7 +580,7 @@ void decode_ip_pdu (dsd_opts * opts, dsd_state * state, uint16_t len, uint8_t * 
   else
   {
     sprintf (state->dmr_lrrp_gps[slot], "IP SRC: %d.%d.%d.%d; DST: %d.%d.%d.%d; Unknown IP Protocol: %d; ", input[12], input[13], input[14], input[15], input[16], input[17], input[18], input[19], prot);
-    fprintf(stderr, "Unknown IP Protocol: %02X;", prot);
+    dmr_trace("Unknown IP Protocol: %02X;", prot);
     // if (len > 28) //default catch all (debug only)
     //   utf8_to_text(state, 0, len-28, input+28);
     // else utf8_to_text(state, 0, len, input+28);
@@ -795,22 +796,22 @@ static time_t decode_lrrp_position (dsd_opts * opts, dsd_state * state, uint16_t
 
   if (message_len > 0)
   {
-    fprintf (stderr, "%s", KYEL);
+    dmr_trace("%s", KYEL);
 
     if (lrrp_confidence >= 3) //minimal of src, dst, and message len indicator
     {
 
       if (year)
       {
-        fprintf (stderr, "\n");
-        fprintf (stderr, " GPS Time:");
-        fprintf (stderr, " %04d.%02d.%02d %02d:%02d:%02d", year, month, day, hour, minute, second);
+        dmr_trace("\n");
+        dmr_trace(" GPS Time:");
+        dmr_trace(" %04d.%02d.%02d %02d:%02d:%02d", year, month, day, hour, minute, second);
 
       }
 
       if (lat)
       {
-        fprintf (stderr, "\n");
+        dmr_trace("\n");
         //need to check these new calcs for accuracy accross the globe, both lat and lon
 
         //two's compliment-ish testing on these bytes
@@ -830,34 +831,36 @@ static time_t decode_lrrp_position (dsd_opts * opts, dsd_state * state, uint16_t
         lat_fin = (double)lat * lat_unit * lat_sign;
         lon_fin = (double)lon * lon_unit * lon_sign;
 
-        fprintf (stderr, " Lat: %.5lf", lat_fin);
-        fprintf (stderr, " Lon: %.5lf", lon_fin);
-        fprintf (stderr, " (%.5lf, %.5lf)", lat_fin , lon_fin);
+        dmr_trace(" Lat: %.5lf", lat_fin);
+        dmr_trace(" Lon: %.5lf", lon_fin);
+        dmr_trace(" (%.5lf, %.5lf)", lat_fin , lon_fin);
 
       }
 
       if (rad)
       {
-        fprintf (stderr, "\n");
-        fprintf (stderr, " Radius: %dm", rad); //unsure of 'units' or calculation for radius (meters?)
+        dmr_trace("\n");
+        dmr_trace(" Radius: %dm", rad); //unsure of 'units' or calculation for radius (meters?)
       }
       if (alt)
       {
-        fprintf (stderr, "\n");
-        fprintf (stderr, " Altitude: %dm", alt); //unsure of 'units' or calculation for alt (meters?)
+        dmr_trace("\n");
+        dmr_trace(" Altitude: %dm", alt); //unsure of 'units' or calculation for alt (meters?)
       }
       if (vel_set)
       {
-        fprintf (stderr, "\n");
-        fprintf (stderr, " Speed: %.4lf m/s %.4lf km/h %.4lf mph", velocity, (3.6 * velocity), (2.2369 * velocity));
+        dmr_trace("\n");
+        dmr_trace(" Speed: %.4lf m/s %.4lf km/h %.4lf mph", velocity, (3.6 * velocity), (2.2369 * velocity));
       }
 
       if (deg_set)
       {
-        fprintf (stderr, "\n");
-        fprintf (stderr, " Track: %d%s", degrees, deg_glyph);
+        dmr_trace("\n");
+        dmr_trace(" Track: %d%s", degrees, deg_glyph);
       }
 
+      dmr_log_event(lat ? "position" : is_request ? "request" :
+                    is_response ? "response" : "other", slot);
       // Share a single reception time with the IP event writer.
       if (lat_fin != 0.0 && lon_fin != 0.0) position_time = time(NULL);
       //write to LRRP file, if a lat/lon is present
@@ -912,7 +915,7 @@ static time_t decode_lrrp_position (dsd_opts * opts, dsd_state * state, uint16_t
       sprintf (state->dmr_lrrp_gps[slot], "%s%s%s", lrrpstr, velstr, degstr);
 
       if (!lat)
-        fprintf (stderr, "\n %s", state->dmr_lrrp_gps[slot]);
+        dmr_trace("\n %s", state->dmr_lrrp_gps[slot]);
 
 
     }
@@ -922,7 +925,7 @@ static time_t decode_lrrp_position (dsd_opts * opts, dsd_state * state, uint16_t
       sprintf (lrrpstr, "%s", "");
       sprintf (lrrpstr, "LRRP SRC: %0d; Unknown Format %02X; TGT: %d;", lrrp_type, source, dest);
       sprintf (state->dmr_lrrp_gps[slot], "%s", lrrpstr);
-      fprintf (stderr, "\n %s", state->dmr_lrrp_gps[slot]);
+      dmr_trace("\n %s", state->dmr_lrrp_gps[slot]);
     }
 
   }
@@ -933,10 +936,10 @@ static time_t decode_lrrp_position (dsd_opts * opts, dsd_state * state, uint16_t
     sprintf (lrrpstr, "%s", "");
     sprintf (lrrpstr, "LRRP SRC: %0d; Unknown Format %02X; TGT: %d;", lrrp_type, source, dest);
     sprintf (state->dmr_lrrp_gps[slot], "%s", lrrpstr);
-    fprintf (stderr, "\n %s", state->dmr_lrrp_gps[slot]);
+    dmr_trace("\n %s", state->dmr_lrrp_gps[slot]);
   }
 
-  fprintf (stderr, "%s", KNRM);
+  dmr_trace("%s", KNRM);
 
   return position_time;
 }
@@ -1048,10 +1051,10 @@ void dmr_locn (dsd_opts * opts, dsd_state * state, uint16_t len, uint8_t * DMR_P
     latitude  = (double)lat_sign * ( (double)lat_deg + ((double)lat_min / (double)60.0f) + ((double)lat_sec / (double)600000.0f));
     longitude = (double)lon_sign * ( (double)lon_deg + ((double)lon_min / (double)60.0f) + ((double)lon_sec / (double)600000.0f));
 
-    fprintf (stderr, "%s", KYEL);
-    fprintf (stderr, "\n NMEA / LOCN; Source: %d;", source);
-    if (has_time) fprintf (stderr, " 20%02X/%02X/%02X %02X:%02X:%02X", year, month, day, hour, minute, second);
-    fprintf (stderr, " (%.5lf%s, %.5lf%s);", latitude, deg_glyph, longitude, deg_glyph);
+    dmr_trace("%s", KYEL);
+    dmr_trace("\n NMEA / LOCN; Source: %d;", source);
+    if (has_time) dmr_trace(" 20%02X/%02X/%02X %02X:%02X:%02X", year, month, day, hour, minute, second);
+    dmr_trace(" (%.5lf%s, %.5lf%s);", latitude, deg_glyph, longitude, deg_glyph);
 
     //string manip for ncurses terminal display
     sprintf (locnstr, "NMEA / LOCN; Source: %d ", source);

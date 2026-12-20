@@ -7,6 +7,7 @@
  *-----------------------------------------------------------------------------*/
 
 #include "dsd.h"
+#include "dmr_log.h"
 #include "dmr_const.h"
 
 // #define PRINT_AMBE72 //enable to view 72-bit AMBE codewords
@@ -268,14 +269,14 @@ void dmrBS (dsd_opts * opts, dsd_state * state)
   if ( strcmp (sync, DMR_BS_DATA_SYNC) == 0 )
   {
 
-    fprintf (stderr,"%s ", timestr);
+    dmr_trace("%s ", timestr);
     if (internalslot == 0)
     {
       if (opts->inverted_dmr == 0)
       {
-        fprintf (stderr,"Sync: +DMR  ");
+        dmr_trace("Sync: +DMR  ");
       }
-      else fprintf (stderr,"Sync: -DMR  ");
+      else dmr_trace("Sync: -DMR  ");
 
       vc1 = 7; //set to 7 so we can see that we should not be on a VC unless a framesync comes in for it first
 
@@ -286,9 +287,9 @@ void dmrBS (dsd_opts * opts, dsd_state * state)
     {
       if (opts->inverted_dmr == 0)
       {
-        fprintf (stderr,"Sync: +DMR  ");
+        dmr_trace("Sync: +DMR  ");
       }
-      else fprintf (stderr,"Sync: -DMR  ");
+      else dmr_trace("Sync: -DMR  ");
 
       vc2 = 7; //set to 7 so we can see that we should not be on a VC unless a framesync comes in for it first
 
@@ -334,10 +335,10 @@ void dmrBS (dsd_opts * opts, dsd_state * state)
 
       if (Golay_20_8_decode(SlotType))
       {
-        fprintf (stderr,"%s ", timestr);
+        dmr_trace("%s ", timestr);
         if (opts->inverted_dmr == 0)
-          fprintf (stderr,"Sync: +RC   ");
-        else fprintf (stderr,"Sync: -RC   ");
+          dmr_trace("Sync: +RC   ");
+        else dmr_trace("Sync: -RC   ");
 
         dmr_data_sync (opts, state);
       }
@@ -373,18 +374,18 @@ void dmrBS (dsd_opts * opts, dsd_state * state)
   //check to see if we are expecting a VC at this point vc > 7
   if (strcmp (sync, DMR_BS_DATA_SYNC) != 0 && internalslot == 0 && vc1 > 6)
   {
-    fprintf (stderr,"%s ", timestr);
+    dmr_trace("%s ", timestr);
 
     //simplifying things
     // char polarity[3];
     char light[18];
 
     sprintf (light, "%s", " [SLOT1]  slot2  ");
-    fprintf (stderr,"Sync:  DMR %s", light);
-    fprintf (stderr, "%s", KCYN);
-    fprintf (stderr, "| Frame Sync Err: %d", vc1);
-    fprintf (stderr, "%s", KNRM);
-    fprintf (stderr, "\n");
+    dmr_trace("Sync:  DMR %s", light);
+    dmr_trace("%s", KCYN);
+    dmr_trace("| Frame Sync Err: %d", vc1);
+    dmr_trace("%s", KNRM);
+    dmr_trace("\n");
     vc1++;
     //this should give it enough time to find the next frame sync pattern, if it exists, if not, then trigger a resync
     if ( vc1 > 13 ) goto END;
@@ -394,18 +395,18 @@ void dmrBS (dsd_opts * opts, dsd_state * state)
   //check to see if we are expecting a VC at this point vc > 7
   if (strcmp (sync, DMR_BS_DATA_SYNC) != 0 && internalslot == 1 && vc2 > 6)
   {
-    fprintf (stderr,"%s ", timestr);
+    dmr_trace("%s ", timestr);
 
     //simplifying things
     // char polarity[3];
     char light[18];
 
     sprintf (light, "%s", "  slot1  [SLOT2] ");
-    fprintf (stderr,"Sync:  DMR %s", light);
-    fprintf (stderr, "%s", KCYN);
-    fprintf (stderr, "| Frame Sync Err: %d", vc2);
-    fprintf (stderr, "%s", KNRM);
-    fprintf (stderr, "\n");
+    dmr_trace("Sync:  DMR %s", light);
+    dmr_trace("%s", KCYN);
+    dmr_trace("| Frame Sync Err: %d", vc2);
+    dmr_trace("%s", KNRM);
+    dmr_trace("\n");
     vc2++;
     //this should give it enough time to find the next frame sync pattern, if it exists, if not, then trigger a resync
     if ( vc2 > 13 ) goto END;
@@ -421,7 +422,7 @@ void dmrBS (dsd_opts * opts, dsd_state * state)
     else emb_ok = 0;
 
     //disable the goto END; if this causes more problems than fixing on late entry dual voices i.e., lots of forced resyncs
-    if ( (strcmp (sync, DMR_BS_VOICE_SYNC) != 0) && emb_ok == 0) goto END; //fprintf (stderr, "EMB BAD? ");
+    if ( (strcmp (sync, DMR_BS_VOICE_SYNC) != 0) && emb_ok == 0) goto END; //dmr_trace("EMB BAD? ");
     else if (emb_ok == 1)
     {
       cc = ((emb_pdu[0] << 3) + (emb_pdu[1] << 2) + (emb_pdu[2] << 1) + emb_pdu[3]);
@@ -432,7 +433,7 @@ void dmrBS (dsd_opts * opts, dsd_state * state)
 
 
     skipcount = 0; //reset skip count if processing voice frames
-    fprintf (stderr,"%s ", timestr);
+    dmr_trace("%s ", timestr);
 
     //simplifying things
     char polarity[3];
@@ -457,8 +458,8 @@ void dmrBS (dsd_opts * opts, dsd_state * state)
     if (opts->inverted_dmr == 0) sprintf (polarity, "%s", "+");
     else sprintf (polarity, "%s", "-");
     if (state->dmr_color_code != 16)
-      fprintf (stderr,"Sync: %sDMR %s| Color Code=%02d | VC%d ", polarity, light, state->dmr_color_code, vc);
-    else fprintf (stderr,"Sync: %sDMR %s| Color Code=XX | VC%d ", polarity, light, vc);
+      dmr_trace("Sync: %sDMR %s| Color Code=%02d | VC%d ", polarity, light, state->dmr_color_code, vc);
+    else dmr_trace("Sync: %sDMR %s| Color Code=XX | VC%d ", polarity, light, vc);
 
     if (internalslot == 0 && vc1 == 6)
     {
@@ -472,7 +473,7 @@ void dmrBS (dsd_opts * opts, dsd_state * state)
       if (state->payload_algid == 0x02)
         hytera_enhanced_alg_refresh(state);
       //process embedded link control
-      fprintf (stderr, "\n");
+      dmr_trace("\n");
       dmr_data_burst_handler(opts, state, (uint8_t *)dummy_bits, 0xEB);
       //check the single burst/reverse channel opportunity -- moved
       // dmr_sbrc (opts, state, power);
@@ -491,14 +492,14 @@ void dmrBS (dsd_opts * opts, dsd_state * state)
       if (state->payload_algidR == 0x02)
         hytera_enhanced_alg_refresh(state);
       //process embedded link control
-      fprintf (stderr, "\n");
+      dmr_trace("\n");
       dmr_data_burst_handler(opts, state, (uint8_t *)dummy_bits, 0xEB);
       //check the single burst/reverse channel opportunity -- moved
       // dmr_sbrc (opts, state, power);
 
     }
 
-    if (opts->payload == 1) fprintf (stderr, "\n"); //extra line break necessary here
+    if (opts->payload == 1) dmr_trace("\n"); //extra line break necessary here
 
     //copy ambe_fr frames first, running process mbe will correct them,
     //but this also leads to issues extracting good le mi values when
@@ -609,7 +610,7 @@ void dmrBS (dsd_opts * opts, dsd_state * state)
     if (internalslot == 1 && vc2 == 6) dmr_sbrc (opts, state, power);
 
     cach_err = dmr_cach (opts, state, cachdata);
-    if (opts->payload == 0) fprintf (stderr, "\n");
+    if (opts->payload == 0) dmr_trace("\n");
 
     // run alg refresh after vc6 ambe processing
     if (internalslot == 0 && vc1 == 6) dmr_alg_refresh (opts, state);
@@ -710,12 +711,12 @@ void dmrBS (dsd_opts * opts, dsd_state * state)
  if (tact_okay != 1 || emb_ok != 1)
  {
 
-  fprintf (stderr,"%s ", timestr);
-  fprintf (stderr,"Sync:  DMR                  ");
-  fprintf (stderr, "%s", KRED);
-  fprintf (stderr, "| VOICE CACH/EMB ERR");
-  fprintf (stderr, "%s", KNRM);
-  fprintf (stderr, "\n");
+  dmr_trace("%s ", timestr);
+  dmr_trace("Sync:  DMR                  ");
+  dmr_trace("%s", KRED);
+  dmr_trace("| VOICE CACH/EMB ERR");
+  dmr_trace("%s", KNRM);
+  dmr_trace("\n");
   //run refresh if either slot had an active MI in it.
   if (state->payload_algid >= 0x21)
   {
@@ -948,7 +949,7 @@ void dmrBSBootstrap (dsd_opts * opts, dsd_state * state)
     }
   }
 
-  fprintf (stderr,"%s ", timestr);
+  dmr_trace("%s ", timestr);
   char polarity[3];
   char light[18];
 
@@ -967,8 +968,8 @@ void dmrBSBootstrap (dsd_opts * opts, dsd_state * state)
   if (opts->inverted_dmr == 0) sprintf (polarity, "%s", "+");
   else sprintf (polarity, "%s", "-");
   if (state->dmr_color_code != 16)
-    fprintf (stderr,"Sync: %sDMR %s| Color Code=%02d | VC1*", polarity, light, state->dmr_color_code);
-  else fprintf (stderr,"Sync: %sDMR %s| Color Code=XX | VC1*", polarity, light);
+    dmr_trace("Sync: %sDMR %s| Color Code=%02d | VC1*", polarity, light, state->dmr_color_code);
+  else dmr_trace("Sync: %sDMR %s| Color Code=XX | VC1*", polarity, light);
 
   dmr_alg_reset (opts, state);
 
@@ -1006,7 +1007,7 @@ void dmrBSBootstrap (dsd_opts * opts, dsd_state * state)
   ambe2_codeword_print_i(opts, ambe_fr3);
   #endif
 
-  if (opts->payload == 1) fprintf (stderr, "\n"); //extra line break necessary here
+  if (opts->payload == 1) dmr_trace("\n"); //extra line break necessary here
   // processMbeFrame (opts, state, NULL, ambe_fr, NULL);
   // processMbeFrame (opts, state, NULL, ambe_fr2, NULL);
   // processMbeFrame (opts, state, NULL, ambe_fr3, NULL);
@@ -1062,7 +1063,7 @@ void dmrBSBootstrap (dsd_opts * opts, dsd_state * state)
     dmr_late_entry_mi_fragment (opts, state, 1, m1, m2, m3);
 
   cach_err = dmr_cach (opts, state, cachdata);
-  if (opts->payload == 0) fprintf (stderr, "\n");
+  if (opts->payload == 0) dmr_trace("\n");
 
   //update voice sync time for trunking purposes (particularly Con+)
   if (opts->p25_is_tuned == 1) state->last_vc_sync_time = time(NULL);
@@ -1078,12 +1079,12 @@ void dmrBSBootstrap (dsd_opts * opts, dsd_state * state)
   //if we have a tact err, then produce sync pattern/err message
   if (tact_okay != 1 || sync_okay != 1)
   {
-    fprintf (stderr,"%s ", timestr);
-    fprintf (stderr,"Sync:  DMR                  ");
-    fprintf (stderr, "%s", KRED);
-    fprintf (stderr, "| VOICE CACH/SYNC ERR");
-    fprintf (stderr, "%s", KNRM);
-    fprintf (stderr, "\n");
+    dmr_trace("%s ", timestr);
+    dmr_trace("Sync:  DMR                  ");
+    dmr_trace("%s", KRED);
+    dmr_trace("| VOICE CACH/SYNC ERR");
+    dmr_trace("%s", KNRM);
+    dmr_trace("\n");
     //run refresh if either slot had an active MI in it.
     if (state->payload_algid >= 0x21)
     {

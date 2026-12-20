@@ -16,6 +16,7 @@
  */
 
 #include "dsd.h"
+#include "dmr_log.h"
 
 void
 dmr_data_sync (dsd_opts * opts, dsd_state * state)
@@ -234,7 +235,7 @@ dmr_data_sync (dsd_opts * opts, dsd_state * state)
 
   if (state->dmr_ms_mode == 0)
   {
-    fprintf(stderr, "%s %s ", state->slot1light, state->slot2light);
+    dmr_trace("%s %s ", state->slot1light, state->slot2light);
   }
 
   // Slot type - Second part - Parity bit
@@ -303,15 +304,15 @@ dmr_data_sync (dsd_opts * opts, dsd_state * state)
   }
 
   //ending line break
-  fprintf(stderr, "\n");
+  dmr_trace("\n");
 
   END:
   if (SlotTypeOk == 0 || cach_okay != 1)
   {
-    fprintf (stderr, "%s", KRED);
-    fprintf (stderr, "| CACH/Burst FEC ERR");
-    fprintf (stderr, "%s", KNRM);
-    fprintf (stderr, "\n");
+    dmr_trace("%s", KRED);
+    dmr_trace("| CACH/Burst FEC ERR");
+    dmr_trace("%s", KNRM);
+    dmr_trace("\n");
     dmr_reset_blocks (opts, state); //failsafe to reset all data header and blocks when bad tact or slottype
   }
 

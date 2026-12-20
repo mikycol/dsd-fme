@@ -13,6 +13,7 @@
 //TODO: Test UDT NMEA and LIP Decoders with Real World Samples (if/when available)
 
 #include "dsd.h"
+#include "dmr_log.h"
 
 uint32_t dmr_flc_rs_calc(uint8_t * input)
 {
@@ -240,10 +241,10 @@ void dmr_data_burst_handler(dsd_opts * opts, dsd_state * state, uint8_t info[196
     if (state->dmr_ms_mode == 0)
     {
       if (state->dmr_color_code != 16)
-        fprintf(stderr, "| Color Code=%02d ", state->dmr_color_code);
-      else fprintf(stderr, "| Color Code=XX ");
+        dmr_trace("| Color Code=%02d ", state->dmr_color_code);
+      else dmr_trace("| Color Code=XX ");
     }
-    fprintf(stderr, "|%s", state->fsubtype);
+    dmr_trace("|%s", state->fsubtype);
 
     //'DSP' output to file
     if (opts->use_dsp_output == 1)
@@ -285,7 +286,7 @@ void dmr_data_burst_handler(dsd_opts * opts, dsd_state * state, uint8_t info[196
     #ifdef DEBUG_RAS
     //debug print
     if (bptc_res_bits[0] != 0 || bptc_res_bits[1] != 0 || bptc_res_bits[2] != 0)
-      fprintf (stderr, " BPTC R BITS: %d %d %d", bptc_res_bits[0], bptc_res_bits[1], bptc_res_bits[2]);
+      dmr_trace(" BPTC R BITS: %d %d %d", bptc_res_bits[0], bptc_res_bits[1], bptc_res_bits[2]);
     #endif
 
     //Hytera OTA Encryption
@@ -344,7 +345,7 @@ void dmr_data_burst_handler(dsd_opts * opts, dsd_state * state, uint8_t info[196
           is_ras = 0;
 
           #ifdef DEBUG_RAS
-          fprintf (stderr, " EXT: %06X; CRC: %06X;", CRCExtracted, CRCComputed);
+          dmr_trace(" EXT: %06X; CRC: %06X;", CRCExtracted, CRCComputed);
           #endif
         }
         else
@@ -354,7 +355,7 @@ void dmr_data_burst_handler(dsd_opts * opts, dsd_state * state, uint8_t info[196
             CRCCorrect = 1;
 
           #ifdef DEBUG_RAS
-          fprintf (stderr, " EXT: %06X; MAC: %06X;", CRCExtracted, CRCComputed);
+          dmr_trace(" EXT: %06X; MAC: %06X;", CRCExtracted, CRCComputed);
           #endif
         }
       }
@@ -368,7 +369,7 @@ void dmr_data_burst_handler(dsd_opts * opts, dsd_state * state, uint8_t info[196
         else CRCCorrect = ComputeAndCorrectFullLinkControlCrc(BPTCDmrDataByte, &CRCComputed, crcmask);
 
         #ifdef DEBUG_RAS
-        fprintf (stderr, " EXT: %06X; CRC: %06X;", CRCExtracted, CRCComputed);
+        dmr_trace(" EXT: %06X; CRC: %06X;", CRCExtracted, CRCComputed);
         #endif
       }
 
@@ -425,7 +426,7 @@ void dmr_data_burst_handler(dsd_opts * opts, dsd_state * state, uint8_t info[196
         else CRCCorrect = 0;
 
         #ifdef DEBUG_RAS
-        fprintf (stderr, " EXT: %04X; MAC: %04X;", CRCExtracted, CRCComputed);
+        dmr_trace(" EXT: %04X; MAC: %04X;", CRCExtracted, CRCComputed);
         #endif
       }
       else
@@ -731,8 +732,8 @@ void dmr_data_burst_handler(dsd_opts * opts, dsd_state * state, uint8_t info[196
   {
     //TODO: provide more robust handling at a later date -- ETSI TS 102 361-4 V1.11.1 (2021-01) 6.6.11.3
     usbd_st = (uint8_t)ConvertBitIntoBytes(&DMR_PDU_bits[0], 4);
-    fprintf (stderr, "%s\n", KYEL);
-    fprintf (stderr, " USBD - ");
+    dmr_trace("%s\n", KYEL);
+    dmr_trace(" USBD - ");
     if (usbd_st == 0)
     {
       // Only decode LIP when the burst integrity has been verified.
@@ -741,10 +742,10 @@ void dmr_data_burst_handler(dsd_opts * opts, dsd_state * state, uint8_t info[196
           (is_ras == 0 || state->ras_effective_key != 0))
         lip_protocol_decoder (opts, state, DMR_PDU_bits);
       else
-        fprintf (stderr, "LIP discarded: invalid frame integrity; ");
+        dmr_trace("LIP discarded: invalid frame integrity; ");
     }
-    else if (usbd_st > 8) fprintf (stderr, "Manufacturer Specific Service %d ", usbd_st);
-    else fprintf (stderr, "Reserved %d ", usbd_st);
+    else if (usbd_st > 8) dmr_trace("Manufacturer Specific Service %d ", usbd_st);
+    else dmr_trace("Reserved %d ", usbd_st);
   }
 
   //set the original CRCCorrect back to its original value if the RAS flag was tripped (if no key value present)
@@ -752,24 +753,24 @@ void dmr_data_burst_handler(dsd_opts * opts, dsd_state * state, uint8_t info[196
 
   if (IrrecoverableErrors != 0 && databurst != 0x08 && databurst != 0x09) //&& databurst != 0x05
   {
-    fprintf (stderr, "%s", KRED);
-    fprintf(stderr, " (FEC ERR)");
-    fprintf (stderr, "%s", KNRM);
+    dmr_trace("%s", KRED);
+    dmr_trace(" (FEC ERR)");
+    dmr_trace("%s", KNRM);
   }
 
   //print whether or not the 'RAS Field' bit is set to indicate RAS 
   //detected for RAS enabled burst types and disposition if key available
   if (IrrecoverableErrors == 0 && is_ras == 1 && (is_bptc || is_emb) && databurst != 0x05 && databurst != 0x07)
   {
-    fprintf (stderr, "%s", KRED);
-    fprintf (stderr, " {RAS ");
+    dmr_trace("%s", KRED);
+    dmr_trace(" {RAS ");
     if (state->ras_effective_key != 0 && CRCComputed != CRCExtracted)
-      fprintf (stderr, "Fail} ");
+      dmr_trace("Fail} ");
     else if (state->ras_effective_key != 0 && CRCComputed == CRCExtracted)
-      fprintf (stderr, "Okay} ");
+      dmr_trace("Okay} ");
     else if (state->ras_effective_key == 0)
-      fprintf (stderr, "Skip} ");
-    fprintf (stderr, "%s", KNRM);
+      dmr_trace("Skip} ");
+    dmr_trace("%s", KNRM);
   }
 
   //require a key-verified RAS burst or 2 RAS bursts to latch [RAS]; clear on valid non-PI non-RAS BPTC burst
@@ -797,23 +798,23 @@ void dmr_data_burst_handler(dsd_opts * opts, dsd_state * state, uint8_t info[196
 
   if (IrrecoverableErrors == 0 && CRCCorrect == 0 && is_ras == 0 && databurst != 0x09 && databurst != 0x05)
   {
-    fprintf (stderr, "%s", KRED);
-    fprintf (stderr, " (CRC ERR) ");
-    fprintf (stderr, "%s", KNRM);
+    dmr_trace("%s", KRED);
+    dmr_trace(" (CRC ERR) ");
+    dmr_trace("%s", KNRM);
   }
 
   //print the unified PDU format here, if not slot idle
   if (opts->payload == 1 && databurst != 0x09)
   {
-    fprintf (stderr, "\n");
-    fprintf (stderr, "%s", KCYN);
-    fprintf (stderr, " DMR PDU Payload ");
+    dmr_trace("\n");
+    dmr_trace("%s", KCYN);
+    dmr_trace(" DMR PDU Payload ");
     for (i = 0; i < pdu_len; i++)
     {
       #ifdef DEBUG_RAS
-      fprintf (stderr, "%02X", DMR_PDU[i]);
+      dmr_trace("%02X", DMR_PDU[i]);
       #else
-      fprintf (stderr, "[%02X]", DMR_PDU[i]);
+      dmr_trace("[%02X]", DMR_PDU[i]);
       #endif
     }
 
@@ -824,7 +825,7 @@ void dmr_data_burst_handler(dsd_opts * opts, dsd_state * state, uint8_t info[196
     if (opts->payload == 1 && is_emb && is_ras)
     {
       int32_t diff = ((int32_t)CRCExtracted - (int32_t)CRCComputed + 31) % 31;
-      fprintf (stderr, " CRC CMP: %02X EXT: %02X DIFF: %02X", CRCComputed, CRCExtracted, diff);
+      dmr_trace(" CRC CMP: %02X EXT: %02X DIFF: %02X", CRCComputed, CRCExtracted, diff);
     }
     #endif
 
@@ -832,7 +833,7 @@ void dmr_data_burst_handler(dsd_opts * opts, dsd_state * state, uint8_t info[196
     // if (dbsn) fprintf (stderr, " SN %X", dbsn);
     // fprintf (stderr, " CRC - EXT %X CMP %X", CRCExtracted, CRCComputed);
 
-    fprintf (stderr, "%s", KNRM);
+    dmr_trace("%s", KNRM);
 
   }
 

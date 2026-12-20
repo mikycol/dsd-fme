@@ -9,6 +9,7 @@
  *-----------------------------------------------------------------------------*/
 
 #include "dsd.h"
+#include "dmr_log.h"
 
 void dmr_pi (dsd_opts * opts, dsd_state * state, uint8_t PI_BYTE[], uint32_t CRCCorrect, uint32_t IrrecoverableErrors)
 {
@@ -60,33 +61,33 @@ void dmr_pi (dsd_opts * opts, dsd_state * state, uint8_t PI_BYTE[], uint32_t CRC
         state->payload_miR = mi;
       }
 
-      fprintf (stderr, "%s ", KYEL);
-      fprintf (stderr, "\n Slot %d", state->currentslot+1);
-      fprintf (stderr, " DMR PI H- ALG ID: %02X; TGT: %d; KEY ID: %02X; MI(32): %08X;", alg, target, kid, mi);
+      dmr_trace("%s ", KYEL);
+      dmr_trace("\n Slot %d", state->currentslot+1);
+      dmr_trace(" DMR PI H- ALG ID: %02X; TGT: %d; KEY ID: %02X; MI(32): %08X;", alg, target, kid, mi);
 
-      fprintf (stderr, " Kirisun ");
+      dmr_trace(" Kirisun ");
       if (alg == 0x31)
-        fprintf (stderr, "Reinforced ");
+        dmr_trace("Reinforced ");
       else if (alg == 0x32)
-        fprintf (stderr, "Low ");
+        dmr_trace("Low ");
       else if (alg == 0x33)
-        fprintf (stderr, "Middle ");
+        dmr_trace("Middle ");
       else if (alg == 0x34)
-        fprintf (stderr, "High ");
+        dmr_trace("High ");
       else if (alg == 0x35)
-        fprintf (stderr, "Enhanced ");
+        dmr_trace("Enhanced ");
       else if (alg == 0x36)
-        fprintf (stderr, "Advanced ");
+        dmr_trace("Advanced ");
       else if (alg == 0x37)
-        fprintf (stderr, "Universal ");
+        dmr_trace("Universal ");
       else if (alg == 0x38)
-        fprintf (stderr, "Strengthened ");
+        dmr_trace("Strengthened ");
       else if (alg == 0x39)
-        fprintf (stderr, "Top ");
+        dmr_trace("Top ");
       else if (alg == 0x3A)
-        fprintf (stderr, "Ultra ");
-      fprintf (stderr, "Encryption;");
-      fprintf (stderr, "%s", KNRM);
+        dmr_trace("Ultra ");
+      dmr_trace("Encryption;");
+      dmr_trace("%s", KNRM);
 
       //flag late entry SB for Kirisun
       opts->dmr_le = 3;
@@ -112,9 +113,9 @@ void dmr_pi (dsd_opts * opts, dsd_state * state, uint8_t PI_BYTE[], uint32_t CRC
         ((unsigned long long int)PI_BYTE[5] << 16) | ((unsigned long long int)PI_BYTE[6] << 8) | ((unsigned long long int)PI_BYTE[7] << 0);
       }
 
-      fprintf (stderr, "%s ", KYEL);
-      fprintf (stderr, "\n Slot %d", state->currentslot+1);
-      fprintf (stderr, " DMR PI H- ALG ID: %02X; KEY ID: %02X; MI(40): %02X%02X%02X%02X%02X;", 
+      dmr_trace("%s ", KYEL);
+      dmr_trace("\n Slot %d", state->currentslot+1);
+      dmr_trace(" DMR PI H- ALG ID: %02X; KEY ID: %02X; MI(40): %02X%02X%02X%02X%02X;",
       PI_BYTE[0], PI_BYTE[2], PI_BYTE[3], PI_BYTE[4], PI_BYTE[5], PI_BYTE[6], PI_BYTE[7]);
 
       //PI_BYTE[9] is a checksum of the other bytes combined
@@ -132,13 +133,13 @@ void dmr_pi (dsd_opts * opts, dsd_state * state, uint8_t PI_BYTE[], uint32_t CRC
 
       if (checksum == PI_BYTE[9])
       {
-        fprintf (stderr, " Hytera Enhanced; ");
+        dmr_trace(" Hytera Enhanced; ");
 
         if (state->currentslot == 0 && state->R != 0)
-          fprintf (stderr, "Key: %010llX; ", state->R);
+          dmr_trace("Key: %010llX; ", state->R);
 
         if (state->currentslot == 1 && state->RR != 0)
-          fprintf (stderr, "Key: %010llX; ", state->RR);
+          dmr_trace("Key: %010llX; ", state->RR);
 
         //disable late entry for DMRA (hopefully, there aren't any systems running both DMRA and Hytera Enhanced mixed together)
         opts->dmr_le = 2;
@@ -147,11 +148,11 @@ void dmr_pi (dsd_opts * opts, dsd_state * state, uint8_t PI_BYTE[], uint32_t CRC
       }
       else
       {
-        fprintf (stderr, "%s", KRED);
-        fprintf (stderr, " (Checksum Err);");
+        dmr_trace("%s", KRED);
+        dmr_trace(" (Checksum Err);");
       }
 
-      fprintf (stderr, "%s", KNRM);
+      dmr_trace("%s", KNRM);
 
     }
 
@@ -165,60 +166,60 @@ void dmr_pi (dsd_opts * opts, dsd_state * state, uint8_t PI_BYTE[], uint32_t CRC
         state->payload_mi    = ((unsigned long long int)PI_BYTE[3] << 24ULL) | ((unsigned long long int)PI_BYTE[4] << 16ULL) | ((unsigned long long int)PI_BYTE[5] << 8ULL) | ((unsigned long long int)PI_BYTE[6] << 0ULL);
         if (state->payload_algid < 0x28)
         {
-          fprintf (stderr, "%s ", KYEL);
-          fprintf (stderr, "\n Slot 1");
-          fprintf (stderr, " DMR PI H- ALG ID: %02X; KEY ID: %02X; MI(32): %08llX;", state->payload_algid, state->payload_keyid, state->payload_mi);
+          dmr_trace("%s ", KYEL);
+          dmr_trace("\n Slot 1");
+          dmr_trace(" DMR PI H- ALG ID: %02X; KEY ID: %02X; MI(32): %08llX;", state->payload_algid, state->payload_keyid, state->payload_mi);
 
           //check for any values that aren't 0x2X but just 0x0X
           //going to be very generic here to avoid any particular vendors using 0x2X and not 0x0X
           if (state->payload_algid & 0x20)
-            fprintf (stderr, " DMRA");
-          else fprintf (stderr, " DMRA Compatible");
+            dmr_trace(" DMRA");
+          else dmr_trace(" DMRA Compatible");
             
           if ((state->payload_algid & 0x07) == 0x01)
           {
-            fprintf (stderr, " RC4;");
+            dmr_trace(" RC4;");
             state->payload_algid = 0x21;
           }
 
           else if ((state->payload_algid & 0x07) == 0x02)
           {
-            fprintf (stderr, " DES;");
+            dmr_trace(" DES;");
             state->payload_algid = 0x22;
           }
 
           else if ((state->payload_algid & 0x07) == 0x04)
           {
-            fprintf (stderr, " AES-128;");
+            dmr_trace(" AES-128;");
             state->payload_algid = 0x24;
           }
 
           else if ((state->payload_algid & 0x07) == 0x05)
           {
-            fprintf (stderr, " AES-256;");
+            dmr_trace(" AES-256;");
             state->payload_algid = 0x25;
           }
 
           else if ((state->payload_algid & 0x07) == 0x06)
           {
-            fprintf (stderr, " Caltta BP;");
+            dmr_trace(" Caltta BP;");
             state->payload_algid = 0x26;
             state->payload_mi = 0;
           }
 
-          fprintf (stderr, "%s ", KNRM);
+          dmr_trace("%s ", KNRM);
 
           //expand the 32-bit MI to a 64-bit DES IV
           if (state->payload_algid == 0x22)
           {
-            fprintf (stderr, "\n");
+            dmr_trace("\n");
             LFSR64 (state);
           }
 
           //expand the 32-bit MI to a 128-bit AES IV
           if (state->payload_algid == 0x24 || state->payload_algid == 0x25)
           {
-            fprintf (stderr, "\n");
+            dmr_trace("\n");
             LFSR128d (state);
           }
         }
@@ -239,60 +240,60 @@ void dmr_pi (dsd_opts * opts, dsd_state * state, uint8_t PI_BYTE[], uint32_t CRC
         state->payload_miR    = ((unsigned long long int)PI_BYTE[3] << 24ULL) | ((unsigned long long int)PI_BYTE[4] << 16ULL) | ((unsigned long long int)PI_BYTE[5] << 8ULL) | ((unsigned long long int)PI_BYTE[6] << 0ULL);
         if (state->payload_algidR < 0x26)
         {
-          fprintf (stderr, "%s ", KYEL);
-          fprintf (stderr, "\n Slot 2");
-          fprintf (stderr, " DMR PI H- ALG ID: %02X; KEY ID: %02X; MI(32): %08llX;", state->payload_algidR, state->payload_keyidR, state->payload_miR);
+          dmr_trace("%s ", KYEL);
+          dmr_trace("\n Slot 2");
+          dmr_trace(" DMR PI H- ALG ID: %02X; KEY ID: %02X; MI(32): %08llX;", state->payload_algidR, state->payload_keyidR, state->payload_miR);
 
           //check for any values that aren't 0x2X but just 0x0X
           //going to be very generic here to avoid any particular vendors using 0x2X and not 0x0X
           if (state->payload_algidR & 0x20)
-            fprintf (stderr, " DMRA");
-          else fprintf (stderr, " DMRA Compatible");
+            dmr_trace(" DMRA");
+          else dmr_trace(" DMRA Compatible");
             
           if ((state->payload_algidR & 0x07) == 0x01)
           {
-            fprintf (stderr, " RC4;");
+            dmr_trace(" RC4;");
             state->payload_algidR = 0x21;
           }
 
           else if ((state->payload_algidR & 0x07) == 0x02)
           {
-            fprintf (stderr, " DES;");
+            dmr_trace(" DES;");
             state->payload_algidR = 0x22;
           }
 
           else if ((state->payload_algidR & 0x07) == 0x04)
           {
-            fprintf (stderr, " AES-128;");
+            dmr_trace(" AES-128;");
             state->payload_algidR = 0x24;
           }
 
           else if ((state->payload_algidR & 0x07) == 0x05)
           {
-            fprintf (stderr, " AES-256;");
+            dmr_trace(" AES-256;");
             state->payload_algidR = 0x25;
           }
 
           else if ((state->payload_algidR & 0x07) == 0x06)
           {
-            fprintf (stderr, " Caltta BP;");
+            dmr_trace(" Caltta BP;");
             state->payload_algidR = 0x26;
             state->payload_miR = 0;
           }
 
-          fprintf (stderr, "%s ", KNRM);
+          dmr_trace("%s ", KNRM);
 
           //expand the 32-bit MI to a 64-bit DES IV
           if (state->payload_algidR == 0x22)
           {
-            fprintf (stderr, "\n");
+            dmr_trace("\n");
             LFSR64 (state);
           }
 
           //expand the 32-bit MI to a 128-bit AES IV
           if (state->payload_algidR == 0x24 || state->payload_algidR == 0x25)
           {
-            fprintf (stderr, "\n");
+            dmr_trace("\n");
             LFSR128d (state);
           }
         }
@@ -333,24 +334,24 @@ void LFSR(dsd_state * state)
 
   if (state->currentslot == 0)
   {
-    fprintf (stderr, "%s", KYEL);
-    fprintf (stderr, " Slot 1");
-    fprintf (stderr, " DMR PI C- ALG ID: %02X; KEY ID: %02X;", state->payload_algid, state->payload_keyid);
-    fprintf (stderr, " MI(32): %08llX;", lfsr);
-    fprintf (stderr, " RC4;");
-    fprintf (stderr, "%s", KNRM);
+    dmr_trace("%s", KYEL);
+    dmr_trace(" Slot 1");
+    dmr_trace(" DMR PI C- ALG ID: %02X; KEY ID: %02X;", state->payload_algid, state->payload_keyid);
+    dmr_trace(" MI(32): %08llX;", lfsr);
+    dmr_trace(" RC4;");
+    dmr_trace("%s", KNRM);
     state->payload_mi = lfsr;
   }
 
   if (state->currentslot == 1)
   {
 
-    fprintf (stderr, "%s", KYEL);
-    fprintf (stderr, " Slot 2");
-    fprintf (stderr, " DMR PI C- ALG ID: %02X; KEY ID: %02X;", state->payload_algidR, state->payload_keyidR);
-    fprintf(stderr, " MI(32): %08llX;", lfsr);
-    fprintf (stderr, " RC4;");
-    fprintf (stderr, "%s", KNRM);
+    dmr_trace("%s", KYEL);
+    dmr_trace(" Slot 2");
+    dmr_trace(" DMR PI C- ALG ID: %02X; KEY ID: %02X;", state->payload_algidR, state->payload_keyidR);
+    dmr_trace(" MI(32): %08llX;", lfsr);
+    dmr_trace(" RC4;");
+    dmr_trace("%s", KNRM);
     state->payload_miR = lfsr;
   }
 }
@@ -377,12 +378,12 @@ void LFSR64(dsd_state * state)
 
     if (state->currentslot == 0)
     {
-      fprintf (stderr, "%s", KYEL);
-      fprintf (stderr, " Slot 1");
-      fprintf (stderr, " DMR PI C- ALG ID: %02X; KEY ID: %02X;", state->payload_algid, state->payload_keyid);
-      fprintf (stderr, " MI(64): %016llX;", lfsr);
-      fprintf (stderr, " DES;");
-      fprintf (stderr, "%s", KNRM);
+      dmr_trace("%s", KYEL);
+      dmr_trace(" Slot 1");
+      dmr_trace(" DMR PI C- ALG ID: %02X; KEY ID: %02X;", state->payload_algid, state->payload_keyid);
+      dmr_trace(" MI(64): %016llX;", lfsr);
+      dmr_trace(" DES;");
+      dmr_trace("%s", KNRM);
       state->payload_mi = lfsr & 0xFFFFFFFF; //truncate for next repitition and le verification
       state->payload_miP = lfsr;
       state->DMRvcL = 0;
@@ -390,12 +391,12 @@ void LFSR64(dsd_state * state)
 
     if (state->currentslot == 1)
     {
-      fprintf (stderr, "%s", KYEL);
-      fprintf (stderr, " Slot 2");
-      fprintf (stderr, " DMR PI C- ALG ID: %02X; KEY ID: %02X;", state->payload_algidR, state->payload_keyidR);
-      fprintf (stderr, " MI(64): %016llX;", lfsr);
-      fprintf (stderr, " DES;");
-      fprintf (stderr, "%s", KNRM);
+      dmr_trace("%s", KYEL);
+      dmr_trace(" Slot 2");
+      dmr_trace(" DMR PI C- ALG ID: %02X; KEY ID: %02X;", state->payload_algidR, state->payload_keyidR);
+      dmr_trace(" MI(64): %016llX;", lfsr);
+      dmr_trace(" DES;");
+      dmr_trace("%s", KNRM);
       state->payload_miR = lfsr & 0xFFFFFFFF; //truncate for next repitition and le verification
       state->payload_miN = lfsr;
       state->DMRvcR = 0;
@@ -425,10 +426,10 @@ void lfsr_32_to_128(uint8_t * iv)
     x++;
   }
 
-  fprintf (stderr, "\n IV(128): ");
+  dmr_trace("\n IV(128): ");
   for (x = 0; x < 16; x++)
-    fprintf (stderr, "%02X", iv[x]);
-  fprintf (stderr, "\n");
+    dmr_trace("%02X", iv[x]);
+  dmr_trace("\n");
 
 }
 
@@ -485,17 +486,17 @@ void LFSR128d(dsd_state * state)
 
   if (state->currentslot == 0)
   {
-    fprintf (stderr, "%s", KYEL);
-    fprintf (stderr, " Slot 1");
-    fprintf (stderr, " DMR PI C- ALG ID: %02X; KEY ID: %02X; MI(128): ", state->payload_algid, state->payload_keyid);
+    dmr_trace("%s", KYEL);
+    dmr_trace(" Slot 1");
+    dmr_trace(" DMR PI C- ALG ID: %02X; KEY ID: %02X; MI(128): ", state->payload_algid, state->payload_keyid);
     for (x = 0; x < 16; x++)
-      fprintf (stderr, "%02X", state->aes_iv[x]);
-    fprintf (stderr, "%s", KNRM);
-    fprintf (stderr, ";");
+      dmr_trace("%02X", state->aes_iv[x]);
+    dmr_trace("%s", KNRM);
+    dmr_trace(";");
 
     if (state->payload_algid == 0x24)
-      fprintf (stderr, " AES-128;");
-    else fprintf (stderr, " AES-256;");
+      dmr_trace(" AES-128;");
+    else dmr_trace(" AES-256;");
 
     state->payload_mi = next_mi;
     state->DMRvcL = 0;
@@ -504,17 +505,17 @@ void LFSR128d(dsd_state * state)
 
   if (state->currentslot == 1)
   {
-    fprintf (stderr, "%s", KYEL);
-    fprintf (stderr, " Slot 2");
-    fprintf (stderr, " DMR PI C- ALG ID: %02X; KEY ID: %02X; MI(128): ", state->payload_algidR, state->payload_keyidR);
+    dmr_trace("%s", KYEL);
+    dmr_trace(" Slot 2");
+    dmr_trace(" DMR PI C- ALG ID: %02X; KEY ID: %02X; MI(128): ", state->payload_algidR, state->payload_keyidR);
     for (x = 0; x < 16; x++)
-      fprintf (stderr, "%02X", state->aes_ivR[x]);
-    fprintf (stderr, "%s", KNRM);
-    fprintf (stderr, ";");
+      dmr_trace("%02X", state->aes_ivR[x]);
+    dmr_trace("%s", KNRM);
+    dmr_trace(";");
     
     if (state->payload_algidR == 0x24)
-      fprintf (stderr, " AES-128;");
-    else fprintf (stderr, " AES-256;");
+      dmr_trace(" AES-128;");
+    else dmr_trace(" AES-256;");
 
     state->payload_miR = next_mi;
     state->DMRvcR = 0;

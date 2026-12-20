@@ -7,6 +7,7 @@
  *-----------------------------------------------------------------------------*/
 
 #include "dsd.h"
+#include "dmr_log.h"
 #include "dmr_const.h"
 
 // #define PRINT_AMBE72 //enable to view 72-bit AMBE codewords
@@ -314,7 +315,7 @@ void dmrMS (dsd_opts * opts, dsd_state * state)
     //check the single burst/reverse channel opportunity
     dmr_sbrc (opts, state, power);
 
-    fprintf (stderr, "\n");
+    dmr_trace("\n");
     dmr_alg_refresh (opts, state);
   }
 
@@ -553,17 +554,17 @@ void dmrMSBootstrap (dsd_opts * opts, dsd_state * state)
     }
   }
 
-  fprintf (stderr, "%s ", timestr);
+  dmr_trace("%s ", timestr);
   if (opts->inverted_dmr == 0)
   {
-    fprintf (stderr,"Sync: +DMR MS/DM MODE/MONO ");
+    dmr_trace("Sync: +DMR MS/DM MODE/MONO ");
   }
-  else fprintf (stderr,"Sync: -DMR MS/DM MODE/MONO ");
+  else dmr_trace("Sync: -DMR MS/DM MODE/MONO ");
   if (state->dmr_color_code != 16)
-    fprintf (stderr, "| Color Code=%02d ", state->dmr_color_code);
-  else fprintf (stderr, "| Color Code=XX ");
-  fprintf (stderr, "| VC* ");
-  fprintf (stderr, "\n");
+    dmr_trace("| Color Code=%02d ", state->dmr_color_code);
+  else dmr_trace("| Color Code=XX ");
+  dmr_trace("| VC* ");
+  dmr_trace("\n");
 
   //alg reset
   //dmr_alg_reset (opts, state);
@@ -676,15 +677,15 @@ void dmrMSData (dsd_opts * opts, dsd_state * state)
     state->dmr_stereo_payload[i+90] = dibit;
   }
 
-  fprintf (stderr, "%s ", timestr);
+  dmr_trace("%s ", timestr);
   if (opts->inverted_dmr == 0)
   {
-    fprintf (stderr,"Sync: +DMR MS/DM MODE/MONO ");
+    dmr_trace("Sync: +DMR MS/DM MODE/MONO ");
   }
-  else fprintf (stderr,"Sync: -DMR MS/DM MODE/MONO ");
+  else dmr_trace("Sync: -DMR MS/DM MODE/MONO ");
   if (state->dmr_color_code != 16)
-    fprintf (stderr, "| Color Code=%02d ", state->dmr_color_code);
-  else fprintf (stderr, "| Color Code=XX ");
+    dmr_trace("| Color Code=%02d ", state->dmr_color_code);
+  else dmr_trace("| Color Code=XX ");
 
   sprintf(state->slot1light, "%s", "");
   sprintf(state->slot2light, "%s", "");

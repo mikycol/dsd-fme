@@ -13,6 +13,7 @@
  *-----------------------------------------------------------------------------*/
 
 #include "dsd.h"
+#include "dmr_log.h"
 #define PCLEAR_TUNE_AWAY //disable if slower return is preferred
 //function for handling Control Signalling PDUs (CSBK, MBC) messages
 void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8_t cs_pdu[], uint32_t CRCCorrect, uint32_t IrrecoverableErrors)
@@ -33,16 +34,16 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
 
   if (IrrecoverableErrors != 0 && state->hota_key_loaded == 1)
   {
-    fprintf (stderr, "\n%s", KRED);
-    fprintf (stderr, " BPTC Irrecoverable Errors; Encrypted;");
-    fprintf (stderr, "%s", KNRM);
+    dmr_trace("\n%s", KRED);
+    dmr_trace(" BPTC Irrecoverable Errors; Encrypted;");
+    dmr_trace("%s", KNRM);
     return;
   }
   else if (state->hota_enc_check)
   {
-    fprintf (stderr, "\n%s", KRED);
-    fprintf (stderr, " Encrypted Control Signalling Block(s)");
-    fprintf (stderr, "%s", KNRM);
+    dmr_trace("\n%s", KRED);
+    dmr_trace(" Encrypted Control Signalling Block(s)");
+    dmr_trace("%s", KNRM);
     return;
   }
 
@@ -53,9 +54,9 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
     if ( csbk_fid == 0x68 && (csbk_o == 0x0A || csbk_o == 0x0B) ) csbk_pf = 0;
     if (csbk_pf == 1) //check the protect flag, don't run if set
     {
-      fprintf (stderr, "%s", KRED);
-      fprintf (stderr, "\n Protected Control Signalling Block(s)");
-      fprintf (stderr, "%s", KNRM);
+      dmr_trace("%s", KRED);
+      dmr_trace("\n Protected Control Signalling Block(s)");
+      dmr_trace("%s", KNRM);
     }
   }
 
@@ -77,7 +78,7 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
       //set overarching manufacturer in use when non-standard feature id set is up
       if (csbk_fid != 0) state->dmr_mfid = csbk_fid;
 
-      fprintf (stderr, "%s", KYEL);
+      dmr_trace("%s", KYEL);
 
       //7.1.1.1.1 Channel Grant CSBK/MBC PDU
       if (csbk_o >= 48 && csbk_o <= 56 )
@@ -87,27 +88,27 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
         // if (state->p25_cc_freq == 0 && state->trunk_chan_map[0] != 0) state->p25_cc_freq = state->trunk_chan_map[0];
 
         //initial line break
-        fprintf (stderr, "\n");
+        dmr_trace("\n");
 
         long int freq = 0;
 
         //all of these messages share the same format (thankfully)
-        if (csbk_o == 48) fprintf (stderr, " Private Voice Channel Grant (PV_GRANT)");
-        if (csbk_o == 49) fprintf (stderr, " Talkgroup Voice Channel Grant (TV_GRANT)");
-        if (csbk_o == 50) fprintf (stderr, " Broadcast Voice Channel Grant (BTV_GRANT)");  //listed as private in the appendix (error?)
-        if (csbk_o == 51) fprintf (stderr, " Private Data Channel Grant: Single Item (PD_GRANT)");
-        if (csbk_o == 52) fprintf (stderr, " Talkgroup Data Channel Grant: Single Item (TD_GRANT)");
-        if (csbk_o == 53) fprintf (stderr, " Duplex Private Voice Channel Grant (PV_GRANT_DX)");
-        if (csbk_o == 54) fprintf (stderr, " Duplex Private Data Channel Grant (PD_GRANT_DX)");
-        if (csbk_o == 55) fprintf (stderr, " Private Data Channel Grant: Multi Item (PD_GRANT)");
+        if (csbk_o == 48) dmr_trace(" Private Voice Channel Grant (PV_GRANT)");
+        if (csbk_o == 49) dmr_trace(" Talkgroup Voice Channel Grant (TV_GRANT)");
+        if (csbk_o == 50) dmr_trace(" Broadcast Voice Channel Grant (BTV_GRANT)");  //listed as private in the appendix (error?)
+        if (csbk_o == 51) dmr_trace(" Private Data Channel Grant: Single Item (PD_GRANT)");
+        if (csbk_o == 52) dmr_trace(" Talkgroup Data Channel Grant: Single Item (TD_GRANT)");
+        if (csbk_o == 53) dmr_trace(" Duplex Private Voice Channel Grant (PV_GRANT_DX)");
+        if (csbk_o == 54) dmr_trace(" Duplex Private Data Channel Grant (PD_GRANT_DX)");
+        if (csbk_o == 55) dmr_trace(" Private Data Channel Grant: Multi Item (PD_GRANT)");
         if (csbk_o == 56 && state->synctype != 33) //when not MS Data Sync (shares same OPcode as BS_DWN_ACT)
-          fprintf (stderr, " Talkgroup Data Channel Grant: Multi Item (TD_GRANT)");
+          dmr_trace(" Talkgroup Data Channel Grant: Multi Item (TD_GRANT)");
 
         //Logical Physical Channel Number
         uint16_t lpchannum = (uint16_t)ConvertBitIntoBytes(&cs_pdu_bits[16], 12);
-        if (lpchannum == 0) fprintf (stderr, " - Invalid Channel"); //invalid channel, not sure why this would even be transmitted
-        else if (lpchannum == 0xFFF) fprintf (stderr, " - Absolute"); //This is from an MBC, signalling an absolute and not a logical
-        else fprintf (stderr, " - Logical");
+        if (lpchannum == 0) dmr_trace(" - Invalid Channel"); //invalid channel, not sure why this would even be transmitted
+        else if (lpchannum == 0xFFF) dmr_trace(" - Absolute"); //This is from an MBC, signalling an absolute and not a logical
+        else dmr_trace(" - Logical");
 
         //dsdplus channel values
         uint16_t pluschannum = (uint16_t)ConvertBitIntoBytes(&cs_pdu_bits[16], 13); //lcn bit included
@@ -149,12 +150,12 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
         UNUSED5(mbc_lb, mbc_pf, mbc_csbko, mbc_res, mbc_cc);
         UNUSED4(mbc_res2, mbc_cdefparms, mbc_abs_tx_int, mbc_abs_tx_step);
 
-        fprintf (stderr, "\n");
+        dmr_trace("\n");
         //rewrote this to make it clear which is the lpcn, timeslot (lcn), and the combination of both (DSDPlus style combined LSN) on channel numbering
         //the TS is displayed as a +1 since while the bit values are 0 or 1, the slot numbering in the manual specifically states TDMA channel (slot) 1 or TDMA channel (slot) 2
-        fprintf (stderr, "  LPCN: %04d; TS: %d; LPCN+TS: %04d; Target: %08d - Source: %08d ", lpchannum, lcn+1, pluschannum, target, source);
+        dmr_trace("  LPCN: %04d; TS: %d; LPCN+TS: %04d; Target: %08d - Source: %08d ", lpchannum, lcn+1, pluschannum, target, source);
 
-        if (st2) fprintf (stderr, "Emergency; ");
+        if (st2) dmr_trace("Emergency; ");
 
         //check for special gateway identifiers (probably just on broadcast?)
         dmr_gateway_identifier (source, target);
@@ -182,25 +183,25 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
 
             //tx_int (Mhz) + (tx_step * 125) = tx_freq
             //rx_int (Mhz) + (rx_step * 125) = rx_freq
-            fprintf (stderr, "\n");
-            fprintf (stderr, "  RX APCN: %04d; RX INT: %d; RX STEP: %d;", mbc_lpchannum, mbc_abs_rx_int, mbc_abs_rx_step );
+            dmr_trace("\n");
+            dmr_trace("  RX APCN: %04d; RX INT: %d; RX STEP: %d;", mbc_lpchannum, mbc_abs_rx_int, mbc_abs_rx_step );
             //The Frequency we want to tune is the RX Frequency
             freq = (mbc_abs_rx_int * 1000000 ) + (mbc_abs_rx_step * 125);
           }
-          else fprintf (stderr, "\n  MBC Channel Grant - Unknown Parms: %015llX", mbc_cdefparms); //for any reserved values
+          else dmr_trace("\n  MBC Channel Grant - Unknown Parms: %015llX", mbc_cdefparms); //for any reserved values
         }
 
         //print frequency from absolute
         if (freq != 0 && lpchannum == 0xFFF)
-          fprintf (stderr, "\n  Frequency: %.6lf MHz", (double)freq/1000000);
+          dmr_trace("\n  Frequency: %.6lf MHz", (double)freq/1000000);
 
         //run external channel map function on logical
         if (lpchannum != 0 && lpchannum != 0xFFF)
         {
           freq = state->trunk_chan_map[lpchannum];
           if (freq != 0)
-            fprintf (stderr, "\n  Frequency: %.6lf MHz", (double)freq/1000000);
-          else fprintf (stderr, "\n  Frequency Not Found in Channel Map;");
+            dmr_trace("\n  Frequency: %.6lf MHz", (double)freq/1000000);
+          else dmr_trace("\n  Frequency Not Found in Channel Map;");
         }
 
         //add active channel string to display
@@ -275,7 +276,7 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
             {
               if (state->group_array[i].groupNumber == target)
               {
-                fprintf (stderr, " [%s]", state->group_array[i].groupName);
+                dmr_trace(" [%s]", state->group_array[i].groupName);
                 strcpy (mode, state->group_array[i].groupMode);
                 break;
               }
@@ -418,15 +419,15 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
       if (csbk_o == 57)
       {
         //initial line break
-        fprintf (stderr, "\n");
-        fprintf (stderr, " Move (C_MOVE) ");
+        dmr_trace("\n");
+        dmr_trace(" Move (C_MOVE) ");
       }
 
       //Aloha
       if (csbk_o == 25)
       {
         //initial line break
-        fprintf (stderr, "\n");
+        dmr_trace("\n");
 
         dmr_decode_syscode(opts, state, cs_pdu_bits, csbk_fid, 0);
 
@@ -489,30 +490,30 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
         if ( time(NULL)-state->last_t3_tune_time < opts->trunk_hangtime) clear = 0;
 
         //initial line break
-        fprintf (stderr, "\n");
-        fprintf (stderr, " Clear (P_CLEAR) ");
+        dmr_trace("\n");
+        dmr_trace(" Clear (P_CLEAR) ");
         #ifdef PCLEAR_TUNE_AWAY
 
         if (opts->p25_trunk == 1)
         {
 
           //check the p_clear logic and report status
-          if      (clear && csbk_fid == 255)  fprintf (stderr, " Slot %d No Encrypted Call Trunking; Slot %d Free; Return to CC; ", pslot, oslot);
-          else if (!clear && csbk_fid == 255) fprintf (stderr, " Slot %d No Encrypted Call Trunking; Slot %d Busy; Remain on VC;", pslot, oslot);
-          else if (clear && csbk_fid == 254)  fprintf (stderr, " Cap+ Rest LSN Change: %d; Slot %d Free; Slot %d Free; Go To Rest LSN;", state->dmr_rest_channel, pslot, oslot); //disabled
-          else if (!clear && csbk_fid == 254) fprintf (stderr, " Cap+ Rest LSN Change: %d; Slot %d Free; Slot %d Busy; Remain on LSN;", state->dmr_rest_channel, pslot, oslot); //disabled
-          else if (clear && csbk_fid == 253)  fprintf (stderr, " Cap+ Rest LSN Change: %d; No CSBK Channel Activity; Go To Rest LSN;", state->dmr_rest_channel);
-          else if (!clear && csbk_fid == 253) fprintf (stderr, " Cap+ Rest LSN Change: %d; CSBK Channel Activity; Remain on LSN;", state->dmr_rest_channel); //this should never happen in code
-          else if (!clear && csbk_fid == 12)  fprintf (stderr, " Con+ Slot %d Termination: Slot %d Busy Voice or Data Call;", pslot, oslot); //Con+ test clears based on the Call Termination CSBK
-          else if (clear && csbk_fid == 12)   fprintf (stderr, " Con+ Slot %d Termination: Slot %d Clear or Control CSBK;", pslot, oslot); //Con+ test clears based on the Call Termination CSBK
-          else if (!clear)                    fprintf (stderr, " Slot %d Clear; Slot %d Busy; Remain on VC;", pslot, oslot);
-          else if (clear == 1)                fprintf (stderr, " Slot %d Clear; Slot %d Idle; Return to CC;", pslot, oslot);
-          else if (clear == 2 || clear == 3)  fprintf (stderr, " Slot %d Clear; Slot %d Free; Return to CC;", pslot, oslot);
-          else if (clear == 4 || clear == 5)  fprintf (stderr, " Slot %d Clear w/ TG Hold %d; Slot %d Activity Override; Return to CC; ", pslot, state->tg_hold, oslot);
+          if      (clear && csbk_fid == 255)  dmr_trace(" Slot %d No Encrypted Call Trunking; Slot %d Free; Return to CC; ", pslot, oslot);
+          else if (!clear && csbk_fid == 255) dmr_trace(" Slot %d No Encrypted Call Trunking; Slot %d Busy; Remain on VC;", pslot, oslot);
+          else if (clear && csbk_fid == 254)  dmr_trace(" Cap+ Rest LSN Change: %d; Slot %d Free; Slot %d Free; Go To Rest LSN;", state->dmr_rest_channel, pslot, oslot); //disabled
+          else if (!clear && csbk_fid == 254) dmr_trace(" Cap+ Rest LSN Change: %d; Slot %d Free; Slot %d Busy; Remain on LSN;", state->dmr_rest_channel, pslot, oslot); //disabled
+          else if (clear && csbk_fid == 253)  dmr_trace(" Cap+ Rest LSN Change: %d; No CSBK Channel Activity; Go To Rest LSN;", state->dmr_rest_channel);
+          else if (!clear && csbk_fid == 253) dmr_trace(" Cap+ Rest LSN Change: %d; CSBK Channel Activity; Remain on LSN;", state->dmr_rest_channel); //this should never happen in code
+          else if (!clear && csbk_fid == 12)  dmr_trace(" Con+ Slot %d Termination: Slot %d Busy Voice or Data Call;", pslot, oslot); //Con+ test clears based on the Call Termination CSBK
+          else if (clear && csbk_fid == 12)   dmr_trace(" Con+ Slot %d Termination: Slot %d Clear or Control CSBK;", pslot, oslot); //Con+ test clears based on the Call Termination CSBK
+          else if (!clear)                    dmr_trace(" Slot %d Clear; Slot %d Busy; Remain on VC;", pslot, oslot);
+          else if (clear == 1)                dmr_trace(" Slot %d Clear; Slot %d Idle; Return to CC;", pslot, oslot);
+          else if (clear == 2 || clear == 3)  dmr_trace(" Slot %d Clear; Slot %d Free; Return to CC;", pslot, oslot);
+          else if (clear == 4 || clear == 5)  dmr_trace(" Slot %d Clear w/ TG Hold %d; Slot %d Activity Override; Return to CC; ", pslot, state->tg_hold, oslot);
           //NOTE: Below clears are just conditions for reporting, and not clear to tune away, so they are set back to zero
           else if (clear == 21 || clear == 22)
           {
-            fprintf (stderr, " Slot %d Clear; Slot %d Data; Remain on DC;", pslot, oslot);
+            dmr_trace(" Slot %d Clear; Slot %d Data; Remain on DC;", pslot, oslot);
             clear = 0; //flag as 0 so we won't tune away until data call is completed
           }
 
@@ -630,8 +631,8 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
       if (csbk_o == 47)
       {
         //initial line break
-        fprintf (stderr, "\n");
-        fprintf (stderr, " Protect (P_PROTECT) -");
+        dmr_trace("\n");
+        dmr_trace(" Protect (P_PROTECT) -");
         uint16_t reserved = (uint16_t)ConvertBitIntoBytes(&cs_pdu_bits[16], 12);
         uint8_t p_kind = (uint8_t)ConvertBitIntoBytes(&cs_pdu_bits[28], 3);
         uint8_t gi = cs_pdu_bits[31];
@@ -639,16 +640,16 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
         uint32_t source = (uint32_t)ConvertBitIntoBytes(&cs_pdu_bits[56], 24);
         UNUSED(reserved);
 
-        if (gi)  fprintf (stderr, " Group");
-        if (!gi) fprintf (stderr, " Private");
+        if (gi)  dmr_trace(" Group");
+        if (!gi) dmr_trace(" Private");
 
-        if (p_kind == 0) fprintf (stderr, " Disable Target PTT (DIS_PTT)");
-        if (p_kind == 1) fprintf (stderr, " Enable Target PTT (EN_PTT)");
-        if (p_kind == 2) fprintf (stderr, " Call Hangtime (ILLEGALLY_PARKED)");
-        if (p_kind == 3) fprintf (stderr, " Enable Target MS PTT (EN_PTT_ONE_MS)");
+        if (p_kind == 0) dmr_trace(" Disable Target PTT (DIS_PTT)");
+        if (p_kind == 1) dmr_trace(" Enable Target PTT (EN_PTT)");
+        if (p_kind == 2) dmr_trace(" Call Hangtime (ILLEGALLY_PARKED)");
+        if (p_kind == 3) dmr_trace(" Enable Target MS PTT (EN_PTT_ONE_MS)");
 
-        fprintf (stderr, "\n");
-        fprintf (stderr, "  Source: %08d; Target: %08d; ", source, target);
+        dmr_trace("\n");
+        dmr_trace("  Source: %08d; Target: %08d; ", source, target);
 
         //check the source and/or target for special gateway identifiers
         dmr_gateway_identifier (source, target);
@@ -676,19 +677,19 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
       {
         int i;
         //initial line break
-        fprintf (stderr, "\n");
-        fprintf (stderr, " Announcements (C_BCAST)");
+        dmr_trace("\n");
+        dmr_trace(" Announcements (C_BCAST)");
         uint8_t a_type = (uint8_t)ConvertBitIntoBytes(&cs_pdu_bits[16], 5);
-        if (a_type == 0) fprintf (stderr, " Announce/Withdraw TSCC (Ann_WD_TSCC)");
-        if (a_type == 1) fprintf (stderr, " Specify Call Timer Parameters (CallTimer_Parms)");
-        if (a_type == 2) fprintf (stderr, " Vote Now Advice (Vote_Now)");
-        if (a_type == 3) fprintf (stderr, " Broadcast Local Time (Local_Time)");
-        if (a_type == 4) fprintf (stderr, " Mass Registration (MassReg)");
-        if (a_type == 5) fprintf (stderr, " Announce Logical Channel/Frequency Relationship (Chan_Freq)");
-        if (a_type == 6) fprintf (stderr, " Adjacent Site Information (Adjacent_Site)");
-        if (a_type == 7) fprintf (stderr, " General Site Parameters (Gen_Site_Params)");
-        if (a_type > 7 && a_type < 0x1E) fprintf (stderr, " Reserved: %02X", a_type);
-        if (a_type == 0x1E || a_type == 0x1F) fprintf (stderr, " Manufacturer Specific: %02X", a_type);
+        if (a_type == 0) dmr_trace(" Announce/Withdraw TSCC (Ann_WD_TSCC)");
+        if (a_type == 1) dmr_trace(" Specify Call Timer Parameters (CallTimer_Parms)");
+        if (a_type == 2) dmr_trace(" Vote Now Advice (Vote_Now)");
+        if (a_type == 3) dmr_trace(" Broadcast Local Time (Local_Time)");
+        if (a_type == 4) dmr_trace(" Mass Registration (MassReg)");
+        if (a_type == 5) dmr_trace(" Announce Logical Channel/Frequency Relationship (Chan_Freq)");
+        if (a_type == 6) dmr_trace(" Adjacent Site Information (Adjacent_Site)");
+        if (a_type == 7) dmr_trace(" General Site Parameters (Gen_Site_Params)");
+        if (a_type > 7 && a_type < 0x1E) dmr_trace(" Reserved: %02X", a_type);
+        if (a_type == 0x1E || a_type == 0x1F) dmr_trace(" Manufacturer Specific: %02X", a_type);
 
         //parms1 start 21, len 14
         uint16_t bparms1 = (uint16_t)ConvertBitIntoBytes(&cs_pdu_bits[21], 14);
@@ -739,15 +740,15 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
           uint16_t bcast_ch1 = (uint16_t)ConvertBitIntoBytes(&bpbits2[0], 12);
           uint16_t bcast_ch2 = (uint16_t)ConvertBitIntoBytes(&bpbits2[12], 12);
 
-          fprintf (stderr, "\n");
-          if (ann_res) fprintf (stderr, " Res: %X;", ann_res);
-          fprintf (stderr, " LPCN CH1: %d; CC: %d;", bcast_ch1, cc_ch1);
-          if (ch1_flag == 0) fprintf (stderr, " Add;");
-          if (ch1_flag == 1) fprintf (stderr, " Remove;");
+          dmr_trace("\n");
+          if (ann_res) dmr_trace(" Res: %X;", ann_res);
+          dmr_trace(" LPCN CH1: %d; CC: %d;", bcast_ch1, cc_ch1);
+          if (ch1_flag == 0) dmr_trace(" Add;");
+          if (ch1_flag == 1) dmr_trace(" Remove;");
 
-          fprintf (stderr, " LPCN CH2: %d; CC: %d;", bcast_ch2, cc_ch2);
-          if (ch2_flag == 0) fprintf (stderr, " Add;");
-          if (ch2_flag == 1) fprintf (stderr, " Remove;");
+          dmr_trace(" LPCN CH2: %d; CC: %d;", bcast_ch2, cc_ch2);
+          if (ch2_flag == 0) dmr_trace(" Add;");
+          if (ch2_flag == 1) dmr_trace(" Remove;");
         }
 
         //CallTimer_parms
@@ -761,8 +762,8 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
           uint16_t t_msline_timer = (uint16_t)ConvertBitIntoBytes(&bpbits2[12], 12);
 
           //just doing the raw values here, and not the decoded values, see clause A.1, Tables A.2, A.3, A.4, A.5
-          fprintf (stderr, "\n");
-          fprintf (stderr, " Timers - Emergency: %d; Packet: %d; MS-MS: %d; Line: %d; ", t_emerg_timer, t_packet_timer, t_msms_timer, t_msline_timer);
+          dmr_trace("\n");
+          dmr_trace(" Timers - Emergency: %d; Packet: %d; MS-MS: %d; Line: %d; ", t_emerg_timer, t_packet_timer, t_msms_timer, t_msline_timer);
         }
 
         //Local_Time
@@ -793,21 +794,21 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
           if (lt_off_fr == 2) localmin += 30;
           if (lt_off_fr == 3) localmin += 45;
 
-          fprintf (stderr, "\n");
+          dmr_trace("\n");
           if (lt_mon != 0 && lt_day != 0)
-            fprintf (stderr, " Date: %d.%d;", lt_mon, lt_day);
+            dmr_trace(" Date: %d.%d;", lt_mon, lt_day);
           //day of the week, 1 is Sunday, 7 is Saturday, 0 not broadcasted
-          if (lt_dofw == 1) fprintf (stderr, " Sunday;");
-          if (lt_dofw == 2) fprintf (stderr, " Monday;");
-          if (lt_dofw == 3) fprintf (stderr, " Tuesday;");
-          if (lt_dofw == 4) fprintf (stderr, " Wednesday;");
-          if (lt_dofw == 5) fprintf (stderr, " Thursday;");
-          if (lt_dofw == 6) fprintf (stderr, " Friday;");
-          if (lt_dofw == 7) fprintf (stderr, " Saturday;");
-          fprintf (stderr, " UTC Time: %02d:%02d:%02d;", lt_hour, lt_mins, lt_secs);
-          if (lt_off != 15) fprintf (stderr, " Local: %02d:%02d:%02d;", localhour, localmin, lt_secs);
-          if (lt_off != 15) fprintf (stderr, " Offset: %d;", offset);
-          if (lt_res) fprintf (stderr, " Res: %d;", lt_res);
+          if (lt_dofw == 1) dmr_trace(" Sunday;");
+          if (lt_dofw == 2) dmr_trace(" Monday;");
+          if (lt_dofw == 3) dmr_trace(" Tuesday;");
+          if (lt_dofw == 4) dmr_trace(" Wednesday;");
+          if (lt_dofw == 5) dmr_trace(" Thursday;");
+          if (lt_dofw == 6) dmr_trace(" Friday;");
+          if (lt_dofw == 7) dmr_trace(" Saturday;");
+          dmr_trace(" UTC Time: %02d:%02d:%02d;", lt_hour, lt_mins, lt_secs);
+          if (lt_off != 15) dmr_trace(" Local: %02d:%02d:%02d;", localhour, localmin, lt_secs);
+          if (lt_off != 15) dmr_trace(" Offset: %d;", offset);
+          if (lt_res) dmr_trace(" Res: %d;", lt_res);
 
         }
 
@@ -815,7 +816,7 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
         if (a_type == 5)
         {
           // if (a_channel != 0xFFF) fprintf (stderr, " LPCN: %d;", a_channel);
-          if (a_channel == 0) fprintf (stderr, " LPCN: Null;");
+          if (a_channel == 0) dmr_trace(" LPCN: Null;");
           if (a_channel != 0)
           {
             if (mbc_cdeftype == 0) //if 0, then absolute channel parms
@@ -828,11 +829,11 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
               freqr = (mbc_abs_rx_int * 1000000 ) + (mbc_abs_rx_step * 125);
               freqt = (mbc_abs_tx_int * 1000000 ) + (mbc_abs_tx_step * 125);
 
-              if (a_channel == 0xFFF) fprintf (stderr, "\n APCN: %04d;", mbc_lpchannum); //absolute physical channel number
-              else if (a_channel != 0) fprintf (stderr, "\n LPCN: %04d;", mbc_lpchannum); //logical physical channel number
-              fprintf (stderr, " RX Base: %d; RX Step: %d; RX Freq: %ld;", mbc_abs_rx_int * 1000000, mbc_abs_rx_step * 125, freqr);
-              fprintf (stderr, "\n            "); //12 spaces
-              fprintf (stderr, " TX Base: %d; TX Step: %d; TX Freq: %ld;", mbc_abs_tx_int * 1000000, mbc_abs_tx_step * 125, freqt);
+              if (a_channel == 0xFFF) dmr_trace("\n APCN: %04d;", mbc_lpchannum); //absolute physical channel number
+              else if (a_channel != 0) dmr_trace("\n LPCN: %04d;", mbc_lpchannum); //logical physical channel number
+              dmr_trace(" RX Base: %d; RX Step: %d; RX Freq: %ld;", mbc_abs_rx_int * 1000000, mbc_abs_rx_step * 125, freqr);
+              dmr_trace("\n            "); //12 spaces
+              dmr_trace(" TX Base: %d; TX Step: %d; TX Freq: %ld;", mbc_abs_tx_int * 1000000, mbc_abs_tx_step * 125, freqt);
 
               //experimental -- assign a_channel or mbc_lpchannum and freqr to channel map if not available
               if (a_channel != 0 && a_channel != 0xFFF && freqr != 0)
@@ -860,11 +861,11 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
             }
             else
             {
-              fprintf (stderr, "\n Unknown CDEFType: %X; CDEFParms: %015llX", mbc_cdeftype, mbc_cdefparms);
-              fprintf (stderr, " MBC Op: %02X;", mbc_csbko);
+              dmr_trace("\n Unknown CDEFType: %X; CDEFParms: %015llX", mbc_cdeftype, mbc_cdefparms);
+              dmr_trace(" MBC Op: %02X;", mbc_csbko);
               // fprintf (stderr, " CC: %d;", mbc_cc); //not on chan_freq
-              fprintf (stderr, " RES1: %X;", mbc_res);
-              fprintf (stderr, " RES2: %X;", mbc_res2);
+              dmr_trace(" RES1: %X;", mbc_res);
+              dmr_trace(" RES2: %X;", mbc_res2);
             }
           }
         }
@@ -878,26 +879,26 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
           uint8_t a_chan_pri = (uint8_t)ConvertBitIntoBytes(&bpbits2[5], 3);
           uint8_t a_reserved = (uint8_t)ConvertBitIntoBytes(&bpbits2[8], 4);
 
-          fprintf (stderr, "\n");
+          dmr_trace("\n");
           dmr_decode_syscode(opts, state, cs_pdu_bits, csbk_fid, 1);
 
           // fprintf (stderr, "\n");
-          if (active_ava == 1) ; //fprintf (stderr, " Active Connection Information Available;");
-          else fprintf (stderr, " Active Connection Information Not Available;");
+          if (active_ava == 1) ; //dmr_trace(" Active Connection Information Available;");
+          else dmr_trace(" Active Connection Information Not Available;");
 
           if (active_ava == 1)
           {
             // if (active_con == 1) fprintf (stderr, " Connection Active;");
             if (active_con == 1)
-              fprintf (stderr, " Online;");
-            else fprintf (stderr, " Offline;");
+              dmr_trace(" Online;");
+            else dmr_trace(" Offline;");
             // fprintf (stderr, " Confirmed Channel Priority: %d;", c_chan_pri);
             // fprintf (stderr, " Active Channel Priority: %d;", a_chan_pri);
-            fprintf (stderr, " CC Pri: %d;", c_chan_pri);
-            fprintf (stderr, " AC Pri: %d;", a_chan_pri);
-            if (a_reserved) fprintf (stderr, " Res: %X;", a_reserved);
-            if (a_channel != 0xFFF && a_channel != 0) fprintf (stderr, " LPCN: %d;", a_channel);
-            if (a_channel == 0) fprintf (stderr, " LPCN: Null;");
+            dmr_trace(" CC Pri: %d;", c_chan_pri);
+            dmr_trace(" AC Pri: %d;", a_chan_pri);
+            if (a_reserved) dmr_trace(" Res: %X;", a_reserved);
+            if (a_channel != 0xFFF && a_channel != 0) dmr_trace(" LPCN: %d;", a_channel);
+            if (a_channel == 0) dmr_trace(" LPCN: Null;");
             if (a_channel == 0xFFF)
             {
               if (mbc_cdeftype == 0) //if 0, then absolute channel parms
@@ -910,20 +911,20 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
                 freqr = (mbc_abs_rx_int * 1000000 ) + (mbc_abs_rx_step * 125);
                 freqt = (mbc_abs_tx_int * 1000000 ) + (mbc_abs_tx_step * 125);
 
-                fprintf (stderr, "\n APCN: %04d;", mbc_lpchannum); //absolute physical channel number
-                fprintf (stderr, " RX Base: %d; RX Step: %d; RX Freq: %ld;", mbc_abs_rx_int * 1000000, mbc_abs_rx_step * 125, freqr);
-                fprintf (stderr, "\n            "); //12 spaces
-                fprintf (stderr, " TX Base: %d; TX Step: %d; TX Freq: %ld;", mbc_abs_tx_int * 1000000, mbc_abs_tx_step * 125, freqt);
+                dmr_trace("\n APCN: %04d;", mbc_lpchannum); //absolute physical channel number
+                dmr_trace(" RX Base: %d; RX Step: %d; RX Freq: %ld;", mbc_abs_rx_int * 1000000, mbc_abs_rx_step * 125, freqr);
+                dmr_trace("\n            "); //12 spaces
+                dmr_trace(" TX Base: %d; TX Step: %d; TX Freq: %ld;", mbc_abs_tx_int * 1000000, mbc_abs_tx_step * 125, freqt);
 
               }
               else
               {
-                fprintf (stderr, "\n Unknown CDEFType: %X; CDEFParms: %015llX", mbc_cdeftype, mbc_cdefparms);
-                fprintf (stderr, " MBC Op: %02X;", mbc_csbko);
+                dmr_trace("\n Unknown CDEFType: %X; CDEFParms: %015llX", mbc_cdeftype, mbc_cdefparms);
+                dmr_trace(" MBC Op: %02X;", mbc_csbko);
                 if (a_type == 2)
-                  fprintf (stderr, " CC: %d;", mbc_cc);
-                fprintf (stderr, " RES1: %X;", mbc_res);
-                fprintf (stderr, " RES2: %X;", mbc_res2);
+                  dmr_trace(" CC: %d;", mbc_cc);
+                dmr_trace(" RES1: %X;", mbc_res);
+                dmr_trace(" RES2: %X;", mbc_res2);
               }
             }
           }
@@ -946,8 +947,8 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
           //the first bit of the nin, the rest are reserved (yet again)
           uint8_t reg_tg_sub = bpbits2[16]; //if the MS has to send TG during Registration Process (Zzzzzz)
 
-          fprintf (stderr, "\n");
-          fprintf (stderr, " Hibernate Flag: %d; Reg Flag: %d; RES1: %d; RES2: %X; RES3: %X; BPARMS1: %X", hibernate_flag, reg_tg_sub, bpbits1[0], csi & 0x3F, nin & 0x7F, bparms1);
+          dmr_trace("\n");
+          dmr_trace(" Hibernate Flag: %d; Reg Flag: %d; RES1: %d; RES2: %X; RES3: %X; BPARMS1: %X", hibernate_flag, reg_tg_sub, bpbits1[0], csi & 0x3F, nin & 0x7F, bparms1);
         }
 
         //MassReg
@@ -960,11 +961,11 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
           //ADDRNull or MS Individual Address
           uint32_t reg_address = bparms2; //see clause 7.2.41
 
-          fprintf (stderr, "\n"); //raw value only on the reg window, see aforementioned table
-          fprintf (stderr, " Reg Window: %X; Aloha Mask: %02X; Target: %d; ", reg_window, aloha_mask, reg_address);
+          dmr_trace("\n"); //raw value only on the reg window, see aforementioned table
+          dmr_trace(" Reg Window: %X; Aloha Mask: %02X; Target: %d; ", reg_window, aloha_mask, reg_address);
 
           if (mreg_res != 0)
-            fprintf (stderr, "Res: %02X", mreg_res);
+            dmr_trace("Res: %02X", mreg_res);
 
           if (reg_address != 0)
             dmr_gateway_identifier(0, reg_address);
@@ -973,22 +974,22 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
         //debug
         if (opts->payload == 1)
         {
-          fprintf (stderr, "\n ");
-          fprintf (stderr, " SYS: %04X;", syscode);
-          fprintf (stderr, " Reg: %d;", reg_req);
-          fprintf (stderr, " Backoff: %X;", backoff); //7.2.5, Table 7.39
-          fprintf (stderr, " BParms1: %04X;", bparms1);
-          fprintf (stderr, " BParms2: %06X;", bparms2);
+          dmr_trace("\n ");
+          dmr_trace(" SYS: %04X;", syscode);
+          dmr_trace(" Reg: %d;", reg_req);
+          dmr_trace(" Backoff: %X;", backoff); //7.2.5, Table 7.39
+          dmr_trace(" BParms1: %04X;", bparms1);
+          dmr_trace(" BParms2: %06X;", bparms2);
           if (mbc_cdefparms != 0) //if this isn't an MBC block, then these will all be zeroes
           {
-            fprintf (stderr, "\n ");
-            fprintf (stderr, " MBC Op: %02X;", mbc_csbko);
+            dmr_trace("\n ");
+            dmr_trace(" MBC Op: %02X;", mbc_csbko);
             if (a_type == 2)
-              fprintf (stderr, " CC: %d;", mbc_cc);
-            fprintf (stderr, " RES1: %X;", mbc_res);
-            fprintf (stderr, " RES2: %X;", mbc_res2);
-            fprintf (stderr, " CDEFTYPE: %X;", mbc_cdeftype);
-            fprintf (stderr, " CDEFPARMS: %015llX;", mbc_cdefparms);
+              dmr_trace(" CC: %d;", mbc_cc);
+            dmr_trace(" RES1: %X;", mbc_res);
+            dmr_trace(" RES2: %X;", mbc_res2);
+            dmr_trace(" CDEFTYPE: %X;", mbc_cdeftype);
+            dmr_trace(" CDEFPARMS: %015llX;", mbc_cdefparms);
           }
         }
 
@@ -997,8 +998,8 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
       if (csbk_o == 28)
       {
         //initial line break
-        fprintf (stderr, "\n");
-        fprintf (stderr, " C_AHOY - ");
+        dmr_trace("\n");
+        dmr_trace(" C_AHOY - ");
         //C_AHOY is always a single block CSBK, no need to check or deal with continuation blocks
         uint16_t svc_opt = (uint16_t)ConvertBitIntoBytes(&cs_pdu_bits[16], 7);
         uint8_t svc_flag = cs_pdu_bits[23]; //service kind flag
@@ -1016,8 +1017,8 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
         char ahoy_str[200]; memset(ahoy_str, 0, sizeof(ahoy_str));
         sprintf (ahoy_str, "AHOY TGT: %d; SRC: %d; ", ahoy_target, ahoy_source);
 
-        if (ahoy_gi == 0) fprintf (stderr, "Private ");
-        else fprintf (stderr, "Group ");
+        if (ahoy_gi == 0) dmr_trace("Private ");
+        else dmr_trace("Group ");
 
         if (ahoy_gi == 0)
           strcat (ahoy_str, "Private; ");
@@ -1026,22 +1027,22 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
 
         //need to put SVC OPT decoding in here, maybe just copy and paste from FLC?
 
-        fprintf (stderr, "FID: %02X SVC: %02X ", csbk_fid, svc_opt);
-        if (svc_kind == 0 || svc_kind == 1) fprintf (stderr, "Voice Call ");
-        else if (svc_kind == 2 || svc_kind == 3) fprintf (stderr, "Packet Data Call ");
-        else if (svc_kind == 4 || svc_kind == 5) fprintf (stderr, "UDT Short Data Call ");
-        else if (svc_kind == 6) fprintf (stderr, "UDT Short Data Polling Service ");
-        else if (svc_kind == 7) fprintf (stderr, "Status Transport Service ");
-        else if (svc_kind == 8) fprintf (stderr, "Call Diversion Service ");
-        else if (svc_kind == 9) fprintf (stderr, "Call Answer Service ");
-        else if (svc_kind == 10) fprintf (stderr, "Full Duplex Voice Call ");
-        else if (svc_kind == 11) fprintf (stderr, "Full Duplex Packet Data Call ");
-        else if (svc_kind == 12) fprintf (stderr, "Reserved ");
-        else if (svc_kind == 13) fprintf (stderr, "Supplimentary Service (Stun/Revive/Kill/Auth): ");
-        else if (svc_kind == 14) fprintf (stderr, "Registration/Authentication ");
-        else if (svc_kind == 15) fprintf (stderr, "Cancel Call Service ");
+        dmr_trace("FID: %02X SVC: %02X ", csbk_fid, svc_opt);
+        if (svc_kind == 0 || svc_kind == 1) dmr_trace("Voice Call ");
+        else if (svc_kind == 2 || svc_kind == 3) dmr_trace("Packet Data Call ");
+        else if (svc_kind == 4 || svc_kind == 5) dmr_trace("UDT Short Data Call ");
+        else if (svc_kind == 6) dmr_trace("UDT Short Data Polling Service ");
+        else if (svc_kind == 7) dmr_trace("Status Transport Service ");
+        else if (svc_kind == 8) dmr_trace("Call Diversion Service ");
+        else if (svc_kind == 9) dmr_trace("Call Answer Service ");
+        else if (svc_kind == 10) dmr_trace("Full Duplex Voice Call ");
+        else if (svc_kind == 11) dmr_trace("Full Duplex Packet Data Call ");
+        else if (svc_kind == 12) dmr_trace("Reserved ");
+        else if (svc_kind == 13) dmr_trace("Supplimentary Service (Stun/Revive/Kill/Auth): ");
+        else if (svc_kind == 14) dmr_trace("Registration/Authentication ");
+        else if (svc_kind == 15) dmr_trace("Cancel Call Service ");
 
-        fprintf (stderr, "Target: %d; Source: %d; ", ahoy_target, ahoy_source);
+        dmr_trace("Target: %d; Source: %d; ", ahoy_target, ahoy_source);
 
         if (svc_kind == 0 || svc_kind == 1) strcat (ahoy_str, "Voice Call; ");
         else if (svc_kind == 2 || svc_kind == 3) strcat (ahoy_str, "Packet Data Call; ");
@@ -1091,8 +1092,8 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
       if (csbk_o == 42)
       {
         //initial line break
-        fprintf (stderr, "\n");
-        fprintf (stderr, " P_MAINT -");
+        dmr_trace("\n");
+        dmr_trace(" P_MAINT -");
 
         //I can't recall ever seeing a p_maint use, always see a p_clear though
         uint16_t pm_res1 = (uint16_t)ConvertBitIntoBytes(&cs_pdu_bits[16], 12);
@@ -1101,13 +1102,13 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
         uint32_t pm_target = (uint32_t)ConvertBitIntoBytes(&cs_pdu_bits[32], 24); //should be TSI (clear the call)
         uint32_t pm_source = (uint32_t)ConvertBitIntoBytes(&cs_pdu_bits[56], 24);
 
-        if (pm_kind == 0) fprintf (stderr, "Disconnect; ");
-        else fprintf (stderr, " Res Kind: %02X", pm_kind);
+        if (pm_kind == 0) dmr_trace("Disconnect; ");
+        else dmr_trace(" Res Kind: %02X", pm_kind);
 
-        if (pm_res1) fprintf (stderr, "Res A: %03X", pm_res1);
-        if (pm_res2) fprintf (stderr, "Res B: 1");
+        if (pm_res1) dmr_trace("Res A: %03X", pm_res1);
+        if (pm_res2) dmr_trace("Res B: 1");
 
-        fprintf (stderr, "Target: %d; Source: %d; ", pm_target, pm_source);
+        dmr_trace("Target: %d; Source: %d; ", pm_target, pm_source);
 
         //check the source and/or target for special gateway identifiers
         dmr_gateway_identifier (pm_source, pm_target);
@@ -1116,8 +1117,8 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
       if (csbk_o == 30)
       {
         //initial line break
-        fprintf (stderr, "\n");
-        fprintf (stderr, " C_ACKVIT (Ackvitation/Authorization) ");
+        dmr_trace("\n");
+        dmr_trace(" C_ACKVIT (Ackvitation/Authorization) ");
       }
 
       if (csbk_fid != 0x10) //if Not Motorola
@@ -1126,11 +1127,11 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
         if (csbk_o == 32 || csbk_o == 33 || csbk_o == 34 || csbk_o == 35)
         {
           //initial line break
-          fprintf (stderr, "\n"); //(Acknowledgement)
-          if (csbk_o == 32) fprintf (stderr, " C_ACKD Outbound TSCC; ");
-          if (csbk_o == 33) fprintf (stderr, " C_ACKU Inbound TSCC; ");
-          if (csbk_o == 34) fprintf (stderr, " P_ACKD Outbound Payload; ");
-          if (csbk_o == 35) fprintf (stderr, " P_ACKU Inbound Payload; ");
+          dmr_trace("\n"); //(Acknowledgement)
+          if (csbk_o == 32) dmr_trace(" C_ACKD Outbound TSCC; ");
+          if (csbk_o == 33) dmr_trace(" C_ACKU Inbound TSCC; ");
+          if (csbk_o == 34) dmr_trace(" P_ACKD Outbound Payload; ");
+          if (csbk_o == 35) dmr_trace(" P_ACKU Inbound Payload; ");
 
           uint8_t response_info = (uint8_t)ConvertBitIntoBytes(&cs_pdu_bits[16], 7);
           uint8_t reason_code = (uint8_t)ConvertBitIntoBytes(&cs_pdu_bits[23], 8);
@@ -1143,9 +1144,9 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
           //for each opcode, so I am just going to put the values out to the console,
           //look at ETSI TS 102 361-4 V1.12.1 7.2.7 for more info
 
-          fprintf (stderr, "Response: %02X; Reason: %02X; ", response_info, reason_code);
-          if (ack_res1) fprintf (stderr, " Res: %d", ack_res1);
-          fprintf (stderr, "Target: %d; Source: %d; ", ack_target, ack_source);
+          dmr_trace("Response: %02X; Reason: %02X; ", response_info, reason_code);
+          if (ack_res1) dmr_trace(" Res: %d", ack_res1);
+          dmr_trace("Target: %d; Source: %d; ", ack_target, ack_source);
 
           //check the source and/or target for special gateway identifiers
           dmr_gateway_identifier (ack_source, ack_target);
@@ -1156,63 +1157,63 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
       if (csbk_o == 31)
       {
         //initial line break
-        fprintf (stderr, "\n");
-        fprintf (stderr, " C_RAND ");
+        dmr_trace("\n");
+        dmr_trace(" C_RAND ");
       }
 
       //tier 2 csbks
       if (csbk_o == 4)
       {
-        fprintf (stderr, "\n");
-        fprintf (stderr, " Unit to Unit Voice Service Request (UU_V_Req) - ");
+        dmr_trace("\n");
+        dmr_trace(" Unit to Unit Voice Service Request (UU_V_Req) - ");
 
         uint32_t target = (uint32_t)ConvertBitIntoBytes(&cs_pdu_bits[32], 24);
         uint32_t source = (uint32_t)ConvertBitIntoBytes(&cs_pdu_bits[56], 24);
-        fprintf (stderr, "Target [%d] - Source [%d] ", target, source);
+        dmr_trace("Target [%d] - Source [%d] ", target, source);
       }
 
       if (csbk_o == 5)
       {
-        fprintf (stderr, "\n");
-        fprintf (stderr, " Unit to Unit Voice Service Answer Response (UU_Ans_Req) - ");
+        dmr_trace("\n");
+        dmr_trace(" Unit to Unit Voice Service Answer Response (UU_Ans_Req) - ");
 
         uint32_t target = (uint32_t)ConvertBitIntoBytes(&cs_pdu_bits[32], 24);
         uint32_t source = (uint32_t)ConvertBitIntoBytes(&cs_pdu_bits[56], 24);
-        fprintf (stderr, "Target [%d] - Source [%d] ", target, source);
+        dmr_trace("Target [%d] - Source [%d] ", target, source);
 
       }
 
       if (csbk_o == 7)
       {
-        fprintf (stderr, "\n");
-        fprintf (stderr, " Channel Timing CSBK (CT_CSBK) ");
+        dmr_trace("\n");
+        dmr_trace(" Channel Timing CSBK (CT_CSBK) ");
       }
 
       if (csbk_o == 38)
       {
-        fprintf (stderr, "\n");
-        fprintf (stderr, " Negative Acknowledgement Response (NACK_Rsp) - ");
+        dmr_trace("\n");
+        dmr_trace(" Negative Acknowledgement Response (NACK_Rsp) - ");
 
         uint32_t target = (uint32_t)ConvertBitIntoBytes(&cs_pdu_bits[32], 24);
         uint32_t source = (uint32_t)ConvertBitIntoBytes(&cs_pdu_bits[56], 24);
-        fprintf (stderr, "Target [%d] - Source [%d] ", target, source);
+        dmr_trace("Target [%d] - Source [%d] ", target, source);
 
       }
 
       if (csbk_o == 56 && state->synctype == 33) //only run on MS Data sync pattern
       {
-        fprintf (stderr, "\n");
-        fprintf (stderr, " BS Outbound Activation (BS_Dwn_Act) - ");
+        dmr_trace("\n");
+        dmr_trace(" BS Outbound Activation (BS_Dwn_Act) - ");
         //Inbound CSBK only from MS source to 'wake' the repeater up (best that I understand)
         uint32_t target = (uint32_t)ConvertBitIntoBytes(&cs_pdu_bits[32], 24);
         uint32_t source = (uint32_t)ConvertBitIntoBytes(&cs_pdu_bits[56], 24);
-        fprintf (stderr, "Target [%d] - Source [%d] ", target, source);
+        dmr_trace("Target [%d] - Source [%d] ", target, source);
       }
 
       if (csbk_o == 61)
       {
-        fprintf (stderr, "\n");
-        fprintf (stderr, " Preamble CSBK - ");
+        dmr_trace("\n");
+        dmr_trace(" Preamble CSBK - ");
         uint8_t content = cs_pdu_bits[16];
         uint8_t gi = cs_pdu_bits[17];
         uint8_t res = (uint8_t)ConvertBitIntoBytes(&cs_pdu_bits[18], 6);
@@ -1224,11 +1225,11 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
         uint8_t target_hash[24];
         uint8_t tg_hash = 0;
 
-        if (gi == 0) fprintf (stderr, "Individual ");
-        else fprintf (stderr, "Group ");
+        if (gi == 0) dmr_trace("Individual ");
+        else dmr_trace("Group ");
 
-        if (content == 0) fprintf (stderr, "CSBK - ");
-        else fprintf (stderr, "Data - ");
+        if (content == 0) dmr_trace("CSBK - ");
+        else dmr_trace("Data - ");
 
         // check to see if this is XPT
         if (strcmp (state->dmr_branding_sub, "XPT ") == 0)
@@ -1243,9 +1244,9 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
             //the crc8 hash is the value represented in the Hytera XPT Site Status CSBK when dealing with indiv data
             for (int i = 0; i < 16; i++) target_hash[i] = cs_pdu_bits[40+i];
             tg_hash = crc8 (target_hash, 16);
-            fprintf (stderr, "Source: %d - Target: %d - Hash: %d ", source, target, tg_hash);
+            dmr_trace("Source: %d - Target: %d - Hash: %d ", source, target, tg_hash);
           }
-          else fprintf (stderr, "Source: %d - Target: %d ", source, target);
+          else dmr_trace("Source: %d - Target: %d ", source, target);
 
         }
         // check to see if this is Cap+
@@ -1255,9 +1256,9 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
           if (gi == 0) target = (uint32_t)ConvertBitIntoBytes(&cs_pdu_bits[40], 16);
           source = (uint32_t)ConvertBitIntoBytes(&cs_pdu_bits[64], 16);
           int rest = (uint32_t)ConvertBitIntoBytes(&cs_pdu_bits[60], 4);
-          fprintf (stderr, "Source: %d - Target: %d - Rest LSN: %d", source, target, rest);
+          dmr_trace("Source: %d - Target: %d - Rest LSN: %d", source, target, rest);
         }
-        else fprintf (stderr, "Source: %d - Target: %d ", source, target);
+        else dmr_trace("Source: %d - Target: %d ", source, target);
 
         //if trunking and data calls allowed, convert preamble burst to a DATA header burst to hold p_clear or con+
         if (opts->p25_trunk == 1 && opts->trunk_tune_data_calls == 1)
@@ -1280,10 +1281,10 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
       if (csbk_o == 0x3A)
       {
         //initial line break
-        fprintf (stderr, "\n");
-        fprintf (stderr, "%s", KYEL);
+        dmr_trace("\n");
+        dmr_trace("%s", KYEL);
 
-        fprintf (stderr, " Capacity Plus CSBK 0x3A ");
+        dmr_trace(" Capacity Plus CSBK 0x3A ");
 
         // 01:15:08 Sync: +DMR   slot1  [slot2] | Color Code=03 | CSBK
         // Capacity Plus Channel Status - FL: 3 TS: 1 RS: 0 - Rest Channel 1 - Single Block
@@ -1305,10 +1306,10 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
       {
 
         //initial line break
-        fprintf (stderr, "\n");
-        fprintf (stderr, "%s", KYEL);
+        dmr_trace("\n");
+        dmr_trace("%s", KYEL);
 
-        fprintf (stderr, " Capacity Plus Adjacent Sites\n  ");
+        dmr_trace(" Capacity Plus Adjacent Sites\n  ");
 
         uint8_t nl[6]; //adjacet site numerical value
         uint8_t nr[6]; //adjacent site current rest channel
@@ -1319,7 +1320,7 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
         {
           nl[i] = (uint8_t)ConvertBitIntoBytes(&cs_pdu_bits[32+(i*8)], 4);
           nr[i] = (uint8_t)ConvertBitIntoBytes(&cs_pdu_bits[36+(i*8)], 4);
-          if (nl[i]) fprintf (stderr, "Site: %d Rest: %d; ", nl[i], nr[i]);
+          if (nl[i]) dmr_trace("Site: %d Rest: %d; ", nl[i], nr[i]);
         }
 
       }
@@ -1329,8 +1330,8 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
       {
 
         //initial line break
-        fprintf (stderr, "\n");
-        fprintf (stderr, "%s", KYEL);
+        dmr_trace("\n");
+        dmr_trace("%s", KYEL);
 
         uint8_t fl = (uint8_t)ConvertBitIntoBytes(&cs_pdu_bits[16], 2);
         uint8_t ts = cs_pdu_bits[18];  //timeslot this PDU occurs in
@@ -1399,11 +1400,11 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
           opts->p25_is_tuned = 1;
         }
 
-        fprintf (stderr, " Capacity Plus Channel Status - FL: %d TS: %d RS: %d - Rest LSN: %d", fl, ts, res, rest_channel);
-        if (fl == 0) fprintf (stderr, " - Appended Block"); //have not yet observed a system use this fl value
-        if (fl == 1) fprintf (stderr, " - Final Block");
-        if (fl == 2) fprintf (stderr, " - Initial Block");
-        if (fl == 3) fprintf (stderr, " - Single Block");
+        dmr_trace(" Capacity Plus Channel Status - FL: %d TS: %d RS: %d - Rest LSN: %d", fl, ts, res, rest_channel);
+        if (fl == 0) dmr_trace(" - Appended Block"); //have not yet observed a system use this fl value
+        if (fl == 1) dmr_trace(" - Final Block");
+        if (fl == 2) dmr_trace(" - Initial Block");
+        if (fl == 3) dmr_trace(" - Single Block");
 
         //look at each group channel bit -- run this PRIOR to checking private or data calls
         //or else we will overwrite the ch bits we set below for private calls with zeroes
@@ -1436,16 +1437,16 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
           if (pdflag) //== 0x80 //testing denny's 0x80 or 0x90 flag discovery
           {
             k = 0; //= 0
-            fprintf (stderr, "\n");
-            fprintf (stderr, " Bank One F%X Private or Data Call(s) - ", pdflag);
+            dmr_trace("\n");
+            dmr_trace(" Bank One F%X Private or Data Call(s) - ", pdflag);
             for (int i = 0; i < 8; i++)
             {
               pch[i] = state->cap_plus_csbk_bits[ts][i+48+(group_tally*8)];
               if (pch[i] == 1)
               {
-                fprintf (stderr, " LSN %02d:", i+1);
+                dmr_trace(" LSN %02d:", i+1);
                 private_target = (uint16_t)ConvertBitIntoBytes(&state->cap_plus_csbk_bits[ts][56+(k*16)+(group_tally*8)], 16);
-                fprintf (stderr, " TGT %d;", private_target);
+                dmr_trace(" TGT %d;", private_target);
                 k++;
                 if (bank_one == 0) bank_one = 0xFF; //set all bits on so we can atleast parse all of them below in listing/display
               }
@@ -1467,16 +1468,16 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
           if (pdflag2) //== 0x80 //testing denny's 0x80 or 0x90 flag discovery
           {
             k = 0;
-            fprintf (stderr, "\n");
-            fprintf (stderr, " Bank Two F%02X Private or Data Call(s) - ", pdflag2);
+            dmr_trace("\n");
+            dmr_trace(" Bank Two F%02X Private or Data Call(s) - ", pdflag2);
             for (int i = 0; i < 8; i++)
             {
               pch[i+8] = state->cap_plus_csbk_bits[ts][i+64+(group_tally*8)+(pd_b2*16)]; //56
               if (pch[i+8] == 1)
               {
-                fprintf (stderr, " LSN %02d:", i+1);
+                dmr_trace(" LSN %02d:", i+1);
                 private_target = (uint16_t)ConvertBitIntoBytes(&state->cap_plus_csbk_bits[ts][64+(k*16)+(group_tally*8)+(pd_b2*16)], 16); //56 -- had wrong value here (atleast in the one sample with the false positive)
-                fprintf (stderr, " TGT %d;", private_target);
+                dmr_trace(" TGT %d;", private_target);
                 k++;
                 if (bank_two == 0) bank_two = 0xFF; //set all bits on so we can atleast parse all of them below in listing/display
               }
@@ -1487,7 +1488,7 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
 
         if (fl == 1 || fl == 3)
         {
-          fprintf (stderr, "\n  ");
+          dmr_trace("\n  ");
 
           //additive strings for active channels
           memset (state->active_channel, 0, sizeof(state->active_channel));
@@ -1536,21 +1537,21 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
             if (i == 8) k++;
 
             if (start < 1 && i == 4)
-              fprintf (stderr, "\n  ");
+              dmr_trace("\n  ");
 
             if (start < 5 && i == 8)
-              fprintf (stderr, "\n  ");
+              dmr_trace("\n  ");
 
             if (start < 9 && i == 12)
-              fprintf (stderr, "\n  ");
+              dmr_trace("\n  ");
 
-            fprintf (stderr, "LSN %02d: ", i+1);
+            dmr_trace("LSN %02d: ", i+1);
             if (ch[i] == 1) //group voice channels
             {
 
               tg = (uint16_t)ConvertBitIntoBytes(&state->cap_plus_csbk_bits[ts][(k*8)+32], 8);
-              if (tg != 0) fprintf (stderr, "%5d;  ", tg);
-              else fprintf (stderr, "Group;  ");
+              if (tg != 0) dmr_trace("%5d;  ", tg);
+              else dmr_trace("Group;  ");
               //flag as available for tuning if group calls enabled
               if (opts->trunk_tune_group_calls == 1) t_tg[i] = tg;
               if (tg != 0) k++;
@@ -1562,8 +1563,8 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
             else if (pch[i] == 1) //private or data channels
             {
               tg = (uint16_t)ConvertBitIntoBytes(&state->cap_plus_csbk_bits[ts][(group_tally*8)+(x*16)+56], 16); //don't change this AGAIN!, this is correct!
-              if (tg != 0) fprintf (stderr, "%5d;  ", tg);
-              else fprintf (stderr, " P||D;  ");
+              if (tg != 0) dmr_trace("%5d;  ", tg);
+              else dmr_trace(" P||D;  ");
               //flag as available for tuning if private calls enabled
               if (opts->trunk_tune_private_calls == 1) t_tg[i] = tg; //ch[i] = 1;
               if (tg != 0) x++;
@@ -1579,8 +1580,8 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
               }
 
             }
-            else if (i+1 == rest_channel) fprintf (stderr, " Rest;  ");
-            else fprintf (stderr, " Idle;  ");
+            else if (i+1 == rest_channel) dmr_trace(" Rest;  ");
+            else dmr_trace(" Idle;  ");
 
           }
 
@@ -1592,7 +1593,7 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
           //nullify any previous site_parm data
           sprintf(state->dmr_site_parms, "%s", "");
 
-          fprintf (stderr, "%s", KNRM);
+          dmr_trace("%s", KNRM);
 
           //Skip tuning group calls if group calls are disabled -- moved to individual switches in the parsing phase
           // if (opts->trunk_tune_group_calls == 0) goto SKIPCAP;
@@ -1627,7 +1628,7 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
               {
                 if (state->group_array[i].groupNumber == t_tg[j])
                 {
-                  fprintf (stderr, " [%s]", state->group_array[i].groupName);
+                  dmr_trace(" [%s]", state->group_array[i].groupName);
                   strcpy (mode, state->group_array[i].groupMode);
                   break;
                 }
@@ -1722,16 +1723,16 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
           //debug print
           if (fl == 1 && opts->payload == 1)
           {
-            fprintf (stderr, "%s\n", KYEL);
-            fprintf (stderr, " CAP+ Multi Block PDU \n  ");
+            dmr_trace("%s\n", KYEL);
+            dmr_trace(" CAP+ Multi Block PDU \n  ");
             fl_bytes = 0;
             for (i = 0; i < (10+(block_num*7)); i++)
             {
               fl_bytes = (uint8_t)ConvertBitIntoBytes(&state->cap_plus_csbk_bits[ts][i*8], 8);
-              fprintf (stderr, "[%02X]", fl_bytes);
-              if (i == 17 || i == 35) fprintf (stderr, "\n  ");
+              dmr_trace("[%02X]", fl_bytes);
+              if (i == 17 || i == 35) dmr_trace("\n  ");
             }
-            fprintf (stderr, "%s", KNRM);
+            dmr_trace("%s", KNRM);
           }
           memset (state->cap_plus_csbk_bits[ts], 0, sizeof(state->cap_plus_csbk_bits[ts]));
           state->cap_plus_block_num[ts] = 0;
@@ -1773,15 +1774,15 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
         uint8_t nb5 = cs_pdu[6] & 0x3F;
 
         //initial line break
-        fprintf (stderr, "\n");
-        fprintf (stderr, "%s", KYEL);
-        fprintf (stderr, " Connect Plus Adjacent Sites:");
-        if (nb1 != 0) fprintf (stderr, " %d;", nb1);
-        if (nb2 != 0) fprintf (stderr, " %d;", nb2);
-        if (nb3 != 0) fprintf (stderr, " %d;", nb3);
-        if (nb4 != 0) fprintf (stderr, " %d;", nb4);
-        if (nb5 != 0) fprintf (stderr, " %d;", nb5);
-        if (nb1 == 0) fprintf (stderr, " None Listed;");
+        dmr_trace("\n");
+        dmr_trace("%s", KYEL);
+        dmr_trace(" Connect Plus Adjacent Sites:");
+        if (nb1 != 0) dmr_trace(" %d;", nb1);
+        if (nb2 != 0) dmr_trace(" %d;", nb2);
+        if (nb3 != 0) dmr_trace(" %d;", nb3);
+        if (nb4 != 0) dmr_trace(" %d;", nb4);
+        if (nb5 != 0) dmr_trace(" %d;", nb5);
+        if (nb1 == 0) dmr_trace(" None Listed;");
         state->dmr_mfid = 0x06;
         sprintf (state->dmr_branding, "%s", "Motorola");
         sprintf(state->dmr_branding_sub, "Con+ ");
@@ -1807,19 +1808,19 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
         */
 
         //initial line break
-        fprintf (stderr, "\n");
+        dmr_trace("\n");
         uint32_t srcAddr = ( (cs_pdu[2] << 16) + (cs_pdu[3] << 8) + cs_pdu[4] );
         uint32_t grpAddr = ( (cs_pdu[5] << 16) + (cs_pdu[6] << 8) + cs_pdu[7] );
         uint8_t  lcn     = ( (cs_pdu[8] & 0xF0 ) >> 4 );
         uint8_t  tslot   = ( (cs_pdu[8] & 0x08 ) >> 3 ) & 1;
         uint8_t  opt     =    cs_pdu[9]; //call options? May only be a few of the LSB honestly
-        fprintf (stderr, "%s", KYEL);
+        dmr_trace("%s", KYEL);
         if (opt == 2)
-          fprintf (stderr, " Connect Plus Group Voice Channel Grant;");
+          dmr_trace(" Connect Plus Group Voice Channel Grant;");
         else if (opt == 3)
-          fprintf (stderr, " Connect Plus Private Voice Channel Grant;");
-        else fprintf (stderr, " Connect Plus Unknown %02X Channel Grant;", opt);
-        fprintf (stderr, " Target: %d; Source: %d; LCN: %d; TS: %d;", grpAddr, srcAddr, lcn, tslot+1);
+          dmr_trace(" Connect Plus Private Voice Channel Grant;");
+        else dmr_trace(" Connect Plus Unknown %02X Channel Grant;", opt);
+        dmr_trace(" Target: %d; Source: %d; LCN: %d; TS: %d;", grpAddr, srcAddr, lcn, tslot+1);
         // fprintf (stderr, " OPT: %02X;", opt); //debug
         state->dmr_mfid = 0x06;
         sprintf (state->dmr_branding, "%s", "Motorola");
@@ -1872,7 +1873,7 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
         {
           if (state->group_array[i].groupNumber == grpAddr)
           {
-            fprintf (stderr, " [%s]", state->group_array[i].groupName);
+            dmr_trace(" [%s]", state->group_array[i].groupName);
             strcpy (mode, state->group_array[i].groupMode);
             break;
           }
@@ -1936,13 +1937,13 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
       {
 
         //initial line break
-        fprintf (stderr, "\n");
+        dmr_trace("\n");
         uint32_t dtarget = ( (cs_pdu[2] << 16) + (cs_pdu[3] << 8) + cs_pdu[4] );
         uint8_t  lcn     = ( (cs_pdu[5] & 0xF0 ) >> 4 );
         uint8_t  tslot   = ( (cs_pdu[5] & 0x08 ) >> 3 ) & 1;
-        fprintf (stderr, "%s", KYEL);
-        fprintf (stderr, " Connect Plus Data Channel Grant;");
-        fprintf (stderr, " Target: %d; LCN: %d; TS: %d;", dtarget, lcn, tslot+1);
+        dmr_trace("%s", KYEL);
+        dmr_trace(" Connect Plus Data Channel Grant;");
+        dmr_trace(" Target: %d; LCN: %d; TS: %d;", dtarget, lcn, tslot+1);
         state->dmr_mfid = 0x06;
         sprintf (state->dmr_branding, "%s", "Motorola");
         sprintf(state->dmr_branding_sub, "Con+ ");
@@ -1982,7 +1983,7 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
         {
           if (state->group_array[i].groupNumber == dtarget)
           {
-            fprintf (stderr, " [%s]", state->group_array[i].groupName);
+            dmr_trace(" [%s]", state->group_array[i].groupName);
             strcpy (mode, state->group_array[i].groupMode);
             break;
           }
@@ -2038,11 +2039,11 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
       {
 
         //initial line break
-        fprintf (stderr, "\n");
+        dmr_trace("\n");
         uint32_t ttarget = ( (cs_pdu[2] << 16) + (cs_pdu[3] << 8) + cs_pdu[4] );
-        fprintf (stderr, "%s", KYEL);
-        fprintf (stderr, " Connect Plus Slot Termination;");
-        fprintf (stderr, " Target: %d;", ttarget);
+        dmr_trace("%s", KYEL);
+        dmr_trace(" Connect Plus Slot Termination;");
+        dmr_trace(" Target: %d;", ttarget);
 
         //Run p_clear to decide whether or not to return to the control channel
         uint8_t dummy[12]; uint8_t* dbits; memset (dummy, 0, sizeof(dummy)); dummy[0] = 46; dummy[1] = 12;
@@ -2054,7 +2055,7 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
 
       }
 
-      fprintf (stderr, "%s", KNRM);
+      dmr_trace("%s", KNRM);
 
     } //end Connect+
 
@@ -2065,8 +2066,8 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
       if (csbk_o == 0x0A)
       {
         //initial line break
-        fprintf (stderr, "\n");
-        fprintf (stderr, "%s", KYEL);
+        dmr_trace("\n");
+        dmr_trace("%s", KYEL);
 
         uint8_t xpt_ch[6]; //one tg/call per LSN
         uint16_t tg = 0;  //8-bit TG value or TGT hash
@@ -2091,7 +2092,7 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
         //get 2-bit status values for each 6 LSNs
         for (i = 0; i < 6; i++) xpt_ch[i] = (uint8_t)ConvertBitIntoBytes(&cs_pdu_bits[20+(i*2)], 2);
 
-        fprintf (stderr, " Hytera XPT Site Status - Free LCN: %d SN: %d", xpt_free, xpt_seq);
+        dmr_trace(" Hytera XPT Site Status - Free LCN: %d SN: %d", xpt_free, xpt_seq);
 
         //strings for active channels
         char xpt_active[20];
@@ -2105,21 +2106,21 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
           //add LCN value for each LSN pair to help users differentiate between the two when seeing LCN on FLC
           if (i == 0 || i == 2 || i == 4)
           {
-            fprintf (stderr, "\n LCN %d - ", xpt_lcn);
+            dmr_trace("\n LCN %d - ", xpt_lcn);
             xpt_lcn++;
           }
 
           //LSN value here is logical slot, in flco, we get the logical channel (which is the repeater, does not include the slot value)
-          fprintf (stderr, "LSN %02d: ", i+xpt_bank+1); //swapped out xpt_bank for all (xpt_seq*6) to simplify things
+          dmr_trace("LSN %02d: ", i+xpt_bank+1); //swapped out xpt_bank for all (xpt_seq*6) to simplify things
           tg = (uint16_t)ConvertBitIntoBytes(&cs_pdu_bits[i*8+32], 8);
-          fprintf (stderr, "ST-%X", xpt_ch[i]); //status bits value 0,1,2, or 3
-          if (tg != 0)                fprintf (stderr, " %03d;  ", tg);
+          dmr_trace("ST-%X", xpt_ch[i]); //status bits value 0,1,2, or 3
+          if (tg != 0)                dmr_trace(" %03d;  ", tg);
           else
           {
-            if (xpt_ch[i] == 3)         fprintf (stderr, " Null; "); //NULL on ST-3 indicates repeater is not active for the LSNs that would be covered by these bits
-            else if (xpt_ch[i] == 2)    fprintf (stderr, " Priv; "); //This seems to be used on both private data and private voice calls, but occassionally has a 0 TGT value
-            else if (xpt_ch[i] == 1)    fprintf (stderr, " Unk;  "); //the 01 value has not been observed as of yet
-            else if (xpt_ch[i] == 0)    fprintf (stderr, " Idle; "); //Idle
+            if (xpt_ch[i] == 3)         dmr_trace(" Null; "); //NULL on ST-3 indicates repeater is not active for the LSNs that would be covered by these bits
+            else if (xpt_ch[i] == 2)    dmr_trace(" Priv; "); //This seems to be used on both private data and private voice calls, but occassionally has a 0 TGT value
+            else if (xpt_ch[i] == 1)    dmr_trace(" Unk;  "); //the 01 value has not been observed as of yet
+            else if (xpt_ch[i] == 0)    dmr_trace(" Idle; "); //Idle
 
             //if Priv/Unk occurs, add t_tg value to it for tuning purposes
             if (xpt_ch[i] == 2)
@@ -2218,7 +2219,7 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
             {
               if (state->group_array[i].groupNumber == t_tg[j+xpt_bank])
               {
-                fprintf (stderr, " [%s]", state->group_array[i].groupName);
+                dmr_trace(" [%s]", state->group_array[i].groupName);
                 strcpy (mode, state->group_array[i].groupMode);
                 break;
               }
@@ -2232,7 +2233,7 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
             if (t_tg[j+xpt_bank] != 0 && state->p25_cc_freq != 0 && opts->p25_trunk == 1 && (strcmp(mode, "B") != 0) && (strcmp(mode, "DE") != 0))
             {
               //debug print for tuning verification
-              fprintf (stderr, "\n LSN/TG to tune to: %d - %d", j+xpt_bank+1, t_tg[j+xpt_bank]);
+              dmr_trace("\n LSN/TG to tune to: %d - %d", j+xpt_bank+1, t_tg[j+xpt_bank]);
 
               if (state->trunk_chan_map[j+xpt_bank+1] != 0) //if we have a valid frequency
               {
@@ -2297,9 +2298,9 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
                     dmr_reset_blocks (opts, state); //reset all block gathering since we are tuning away from current frequency
                     rtl_dev_tune (opts, state->trunk_chan_map[j+xpt_bank+1]); //unlike rigctl, using this actually interrupts signal decodes (rtl_clean_queue)
                     //debug print for tuning verification
-                    fprintf (stderr, " - Tune to Freq: %ld", state->trunk_chan_map[j+xpt_bank+1]);
+                    dmr_trace(" - Tune to Freq: %ld", state->trunk_chan_map[j+xpt_bank+1]);
                   }
-                  else fprintf (stderr, " - Dont Tune Freq: %ld", state->trunk_chan_map[j+xpt_bank+1]);
+                  else dmr_trace(" - Dont Tune Freq: %ld", state->trunk_chan_map[j+xpt_bank+1]);
                   state->p25_vc_freq[0] = state->p25_vc_freq[1] = state->trunk_chan_map[j+xpt_bank+1];
                   opts->p25_is_tuned = 1;
                   j = 11; //break loop
@@ -2331,8 +2332,8 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
       {
 
         //initial line break
-        fprintf (stderr, "\n");
-        fprintf (stderr, "%s", KYEL);
+        dmr_trace("\n");
+        dmr_trace("%s", KYEL);
 
         int i;
         uint8_t xpt_site_id[4];
@@ -2351,14 +2352,14 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
           xpt_site_u2[i] = (uint8_t)ConvertBitIntoBytes(&cs_pdu_bits[28+(i*16)], 4);
         }
 
-        fprintf (stderr, " Hytera XPT CSBK 0x0B - SN: %d", xpt_sn);
-        fprintf (stderr, "\n");
-        fprintf (stderr, " XPT Adjacent ");
+        dmr_trace(" Hytera XPT CSBK 0x0B - SN: %d", xpt_sn);
+        dmr_trace("\n");
+        dmr_trace(" XPT Adjacent ");
         for (i = 0; i < 4; i++)
         {
           if (xpt_site_id[i] != 0)
           {
-            fprintf (stderr, "Site:%d Free:%d; ", xpt_site_id[i], xpt_site_rp[i]);
+            dmr_trace("Site:%d Free:%d; ", xpt_site_id[i], xpt_site_rp[i]);
             // fprintf (stderr, "RS1: %d RS2: %d - ", xpt_site_u1[i], xpt_site_u2[i]); //debug
           }
         }
@@ -2372,11 +2373,11 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
     if (csbk_o == 41 && csbk_fid == 0x10)
     {
       //initial line break
-      fprintf (stderr, "\n");
-      fprintf (stderr, "%s", KYEL);
-      fprintf (stderr, " Moto Data Channel: %02X; ", csbk_o);
+      dmr_trace("\n");
+      dmr_trace("%s", KYEL);
+      dmr_trace(" Moto Data Channel: %02X; ", csbk_o);
       for (int i = 2; i < 10; i++)
-        fprintf (stderr, "%02X ", cs_pdu[i]);
+        dmr_trace("%02X ", cs_pdu[i]);
 
       //SDRTrunk suggest this could be a data channel revert announcement
       //I'm not even sure what a revert data channel is
@@ -2385,7 +2386,7 @@ void dmr_cspdu (dsd_opts * opts, dsd_state * state, uint8_t cs_pdu_bits[], uint8
 
   }
 
-  fprintf (stderr, "%s", KNRM);
+  dmr_trace("%s", KNRM);
 
 }
 
@@ -2398,33 +2399,33 @@ void dmr_gateway_identifier (uint32_t source, uint32_t target)
   {
     if (i == 0) id = source;
     else id = target;
-    if (id == 0xFFFEC0) fprintf (stderr, "PSTNI; ");
-    if (id == 0xFFFEC1) fprintf (stderr, "PABXI; ");
-    if (id == 0xFFFEC2) fprintf (stderr, "LINEI; ");
-    if (id == 0xFFFEC3) fprintf (stderr, "IPI; ");
-    if (id == 0xFFFEC4) fprintf (stderr, "SUPLI; ");
-    if (id == 0xFFFEC5) fprintf (stderr, "SDMI; ");
-    if (id == 0xFFFEC6) fprintf (stderr, "REGI; ");
-    if (id == 0xFFFEC7) fprintf (stderr, "MSI; ");
-    if (id == 0xFFFEC8) fprintf (stderr, "RESERVED; ");
-    if (id == 0xFFFEC9) fprintf (stderr, "DIVERTI; ");
-    if (id == 0xFFFECA) fprintf (stderr, "TSI; ");
-    if (id == 0xFFFECB) fprintf (stderr, "DISPATI; ");
-    if (id == 0xFFFECC) fprintf (stderr, "STUNI; ");
-    if (id == 0xFFFECD) fprintf (stderr, "AUTHI; ");
-    if (id == 0xFFFECE) fprintf (stderr, "GPI; ");
-    if (id == 0xFFFECF) fprintf (stderr, "KILLI; ");
-    if (id == 0xFFFED0) fprintf (stderr, "PSTNDI; ");
-    if (id == 0xFFFED1) fprintf (stderr, "PABXDI; ");
-    if (id == 0xFFFED2) fprintf (stderr, "LINEDI; ");
-    if (id == 0xFFFED3) fprintf (stderr, "DISPATDI; ");
-    if (id == 0xFFFED4) fprintf (stderr, "ALLMSI; ");
-    if (id == 0xFFFED5) fprintf (stderr, "IPDI; ");
-    if (id == 0xFFFED6) fprintf (stderr, "DGNAI; ");
-    if (id == 0xFFFED7) fprintf (stderr, "TATTSI; ");
-    if (id == 0xFFFFFD) fprintf (stderr, "ALLMSIDL; ");
-    if (id == 0xFFFFFE) fprintf (stderr, "ALLMSIDZ; ");
-    if (id == 0xFFFFFF) fprintf (stderr, "ALLMSID; ");
+    if (id == 0xFFFEC0) dmr_trace("PSTNI; ");
+    if (id == 0xFFFEC1) dmr_trace("PABXI; ");
+    if (id == 0xFFFEC2) dmr_trace("LINEI; ");
+    if (id == 0xFFFEC3) dmr_trace("IPI; ");
+    if (id == 0xFFFEC4) dmr_trace("SUPLI; ");
+    if (id == 0xFFFEC5) dmr_trace("SDMI; ");
+    if (id == 0xFFFEC6) dmr_trace("REGI; ");
+    if (id == 0xFFFEC7) dmr_trace("MSI; ");
+    if (id == 0xFFFEC8) dmr_trace("RESERVED; ");
+    if (id == 0xFFFEC9) dmr_trace("DIVERTI; ");
+    if (id == 0xFFFECA) dmr_trace("TSI; ");
+    if (id == 0xFFFECB) dmr_trace("DISPATI; ");
+    if (id == 0xFFFECC) dmr_trace("STUNI; ");
+    if (id == 0xFFFECD) dmr_trace("AUTHI; ");
+    if (id == 0xFFFECE) dmr_trace("GPI; ");
+    if (id == 0xFFFECF) dmr_trace("KILLI; ");
+    if (id == 0xFFFED0) dmr_trace("PSTNDI; ");
+    if (id == 0xFFFED1) dmr_trace("PABXDI; ");
+    if (id == 0xFFFED2) dmr_trace("LINEDI; ");
+    if (id == 0xFFFED3) dmr_trace("DISPATDI; ");
+    if (id == 0xFFFED4) dmr_trace("ALLMSI; ");
+    if (id == 0xFFFED5) dmr_trace("IPDI; ");
+    if (id == 0xFFFED6) dmr_trace("DGNAI; ");
+    if (id == 0xFFFED7) dmr_trace("TATTSI; ");
+    if (id == 0xFFFFFD) dmr_trace("ALLMSIDL; ");
+    if (id == 0xFFFFFE) dmr_trace("ALLMSIDZ; ");
+    if (id == 0xFFFFFF) dmr_trace("ALLMSID; ");
 
     //NOTE: Observed address values of 64250, or 0xFAFA have been observed
     //on some Moto Tier 2 and Cap+ Systems, and 0xFAFAFA has been observed
@@ -2550,26 +2551,26 @@ void dmr_decode_syscode(dsd_opts * opts, dsd_state * state, uint8_t * cs_pdu_bit
   {
     //considering not adding a +1 to these values (will need to consult the docs first)
     //TODO: Change SLC to mirror this output format
-    if (n != 0) fprintf (stderr, " C_ALOHA_SYS_PARMS: %s; Net ID: %d; Site ID: %d.%d; Cat: %s;", model_str, net+1, (site>>n)+1, (site & sub_mask)+1, par_str);
-    else fprintf (stderr, " C_ALOHA_SYS_PARMS: %s; Net ID: %d; Site ID: %d;", model_str, net, site);
-    fprintf (stderr, " SYS: %04X;", syscode); //#192
-    if (is_capmax) fprintf (stderr, " Capacity Max");
+    if (n != 0) dmr_trace(" C_ALOHA_SYS_PARMS: %s; Net ID: %d; Site ID: %d.%d; Cat: %s;", model_str, net+1, (site>>n)+1, (site & sub_mask)+1, par_str);
+    else dmr_trace(" C_ALOHA_SYS_PARMS: %s; Net ID: %d; Site ID: %d;", model_str, net, site);
+    dmr_trace(" SYS: %04X;", syscode); //#192
+    if (is_capmax) dmr_trace(" Capacity Max");
 
     if (opts->payload == 1)
     {
-      fprintf (stderr, "\n");
-      if (reserved) fprintf (stderr, " Res: %04X;", reserved);
-      if (tsccas) fprintf (stderr, " TSCCAS;");
-      if (sync) fprintf (stderr, " Sync;");
-      fprintf (stderr, " Ver: %d;", version);
-      if (offset) fprintf (stderr, " Offset;");
-      if (active) fprintf (stderr, " Active Connection;");
-      fprintf (stderr, " SF: %d;", sf); //service function
-      fprintf (stderr, " NR: %X;", nrandwait); //what is this for again?
-      if (regreq) fprintf (stderr, " Reg Required;");
-      fprintf (stderr, " Backoff: %X;", backoff);
-      if (mask) fprintf (stderr, " Mask: %02X;", mask);
-      if (target) fprintf (stderr, " MS: %d; ", target);
+      dmr_trace("\n");
+      if (reserved) dmr_trace(" Res: %04X;", reserved);
+      if (tsccas) dmr_trace(" TSCCAS;");
+      if (sync) dmr_trace(" Sync;");
+      dmr_trace(" Ver: %d;", version);
+      if (offset) dmr_trace(" Offset;");
+      if (active) dmr_trace(" Active Connection;");
+      dmr_trace(" SF: %d;", sf); //service function
+      dmr_trace(" NR: %X;", nrandwait); //what is this for again?
+      if (regreq) dmr_trace(" Reg Required;");
+      dmr_trace(" Backoff: %X;", backoff);
+      if (mask) dmr_trace(" Mask: %02X;", mask);
+      if (target) dmr_trace(" MS: %d; ", target);
       dmr_gateway_identifier(0,target); //its either 0, or possibly ALLMSI, or a specifically targeted value?
     }
 
@@ -2583,9 +2584,9 @@ void dmr_decode_syscode(dsd_opts * opts, dsd_state * state, uint8_t * cs_pdu_bit
   if (type == 1)
   {
     //NOTE: I just wrote bparms1 into the area where syscode is when it is an adj_site (or votenow site)
-    if (n != 0) fprintf (stderr, " %s; Net ID: %d; Site ID: %d.%d;", model_str, net+1, (site>>n)+1, (site & sub_mask)+1); //par_string available here?
-    else fprintf (stderr, " %s; Net ID: %d; Site ID: %d;", model_str, net, site);
-    fprintf (stderr, " SYS: %04X;", syscode); //#192
+    if (n != 0) dmr_trace(" %s; Net ID: %d; Site ID: %d.%d;", model_str, net+1, (site>>n)+1, (site & sub_mask)+1); //par_string available here?
+    else dmr_trace(" %s; Net ID: %d; Site ID: %d;", model_str, net, site);
+    dmr_trace(" SYS: %04X;", syscode); //#192
     // if (is_capmax) fprintf (stderr, "Capacity Max ");
   }
 

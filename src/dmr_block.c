@@ -7,6 +7,7 @@
  *-----------------------------------------------------------------------------*/
 
 #include "dsd.h"
+#include "dmr_log.h"
 #include "bp.h"
 
 #define DMR_PDU_DECRYPTION //disable to skip attempting to decrypt DMR PDUs
@@ -142,28 +143,28 @@ void dmr_dheader (dsd_opts * opts, dsd_state * state, uint8_t dheader[], uint8_t
     uint8_t p_sap  = (uint8_t)ConvertBitIntoBytes(&dheader_bits[0], 4);
     uint8_t p_mfid = (uint8_t)ConvertBitIntoBytes(&dheader_bits[8], 8);
 
-    fprintf (stderr, "%s ", KGRN);
-    fprintf (stderr, "\n");
-    fprintf (stderr, " Slot %d Data Header - ", slot+1);
+    dmr_trace("%s ", KGRN);
+    dmr_trace("\n");
+    dmr_trace(" Slot %d Data Header - ", slot+1);
 
-    if (gi == 1 && dpf != 15) fprintf(stderr, "Group - ");
-    if (gi == 0 && dpf != 15) fprintf(stderr, "Indiv - ");
+    if (gi == 1 && dpf != 15) dmr_trace("Group - ");
+    if (gi == 0 && dpf != 15) dmr_trace("Indiv - ");
 
-    if (dpf == 0)       fprintf (stderr, "Unified Data Transport (UDT) ");
-    else if (dpf == 1)  fprintf (stderr, "Response Packet ");
-    else if (dpf == 2)  fprintf (stderr, "Unconfirmed Delivery ");
-    else if (dpf == 3)  fprintf (stderr, "Confirmed Delivery ");
-    else if (dpf == 13) fprintf (stderr, "Short Data: Defined ");
-    else if (dpf == 14) fprintf (stderr, "Short Data: Raw or S/P ");
+    if (dpf == 0)       dmr_trace("Unified Data Transport (UDT) ");
+    else if (dpf == 1)  dmr_trace("Response Packet ");
+    else if (dpf == 2)  dmr_trace("Unconfirmed Delivery ");
+    else if (dpf == 3)  dmr_trace("Confirmed Delivery ");
+    else if (dpf == 13) dmr_trace("Short Data: Defined ");
+    else if (dpf == 14) dmr_trace("Short Data: Raw or S/P ");
     // else if (dpf == 15) fprintf (stderr, "Proprietary Packet Data");
-    else if (dpf == 15) fprintf (stderr, "Extended"); //
-    else fprintf (stderr, "Reserved/Unknown DPF %X ", dpf);
+    else if (dpf == 15) dmr_trace("Extended"); //
+    else dmr_trace("Reserved/Unknown DPF %X ", dpf);
 
-    if (a == 1 && dpf != 15) fprintf(stderr, "- Response Requested ");
-    if (dpf != 15) fprintf (stderr, "- Source: %d Target: %d ", source, target);
+    if (a == 1 && dpf != 15) dmr_trace("- Response Requested ");
+    if (dpf != 15) dmr_trace("- Source: %d Target: %d ", source, target);
 
     //include the hash value if this is an XPT and if its IND data
-    if (dpf != 15 && is_xpt == 1 && gi == 0) fprintf (stderr, "Hash: %d ", tg_hash);
+    if (dpf != 15 && is_xpt == 1 && gi == 0) dmr_trace("Hash: %d ", tg_hash);
 
     //sap string handling
     if (dpf == 15) sap = p_sap;
@@ -245,7 +246,7 @@ void dmr_dheader (dsd_opts * opts, dsd_state * state, uint8_t dheader[], uint8_t
     {
       //UDT packet info -- samples needed for testing
       //NOTE: This format's completed message has a CRC16 - like MBC - but has number of blocks (appended blocks) like R 1/2, etc.
-      fprintf (stderr, "\n  SAP %02d [%s] - FMT %d [%s] - PDn %d - BLOCKS %d SF %d - PF %d OP %02X", sap, sap_string, udt_format, udtf_string, udt_padnib, udt_uab, udt_sf, udt_pf, udt_op);
+      dmr_trace("\n  SAP %02d [%s] - FMT %d [%s] - PDn %d - BLOCKS %d SF %d - PF %d OP %02X", sap, sap_string, udt_format, udtf_string, udt_padnib, udt_uab, udt_sf, udt_pf, udt_op);
 
       //set number of blocks to follow (appended blocks) for block assembler
       state->data_header_blocks[slot] = udt_uab;
@@ -282,7 +283,7 @@ void dmr_dheader (dsd_opts * opts, dsd_state * state, uint8_t dheader[], uint8_t
       // if (r_status) strcat (rsp_string, " - %d", r_status);
       UNUSED(r_status);
 
-      fprintf (stderr, "\n %s", rsp_string);
+      dmr_trace("\n %s", rsp_string);
 
       //REMUS, enable (or disable) next two lines is you want to //
       // sprintf (state->dmr_lrrp_gps[slot], "%s; ", rsp_string);
@@ -304,8 +305,8 @@ void dmr_dheader (dsd_opts * opts, dsd_state * state, uint8_t dheader[], uint8_t
       else if (fsn >= 9)    sprintf(fsn_string, "%s", "Last confirmed data fragment with number");
       else                  sprintf(fsn_string, "%s", "Subsequent confirmed data fragment with number");
 
-      if (dpf == 2) fprintf (stderr, "\n  SAP %02d [%s] - FMF %d - BLOCKS %02d - PAD %02d - FSN: [%X] - %s %d; ", sap, sap_string, f, bf, poc, fsn, fsn_string, fsn_number);
-      if (dpf == 3) fprintf (stderr, "\n  SAP %02d [%s] - FMF %d - BLOCKS %02d - PAD %02d - S %d - NS %d - FSN: [%X] - %s %d; ", sap, sap_string, f, bf, poc, s, ns, fsn, fsn_string, fsn_number);
+      if (dpf == 2) dmr_trace("\n  SAP %02d [%s] - FMF %d - BLOCKS %02d - PAD %02d - FSN: [%X] - %s %d; ", sap, sap_string, f, bf, poc, fsn, fsn_string, fsn_number);
+      if (dpf == 3) dmr_trace("\n  SAP %02d [%s] - FMF %d - BLOCKS %02d - PAD %02d - S %d - NS %d - FSN: [%X] - %s %d; ", sap, sap_string, f, bf, poc, s, ns, fsn, fsn_string, fsn_number);
       state->data_header_blocks[slot] = bf;
       if (dpf == 3) state->data_conf_data[slot] = 1; //set confirmed data delivery flag for additional CRC checks, block assembly, etc.
 
@@ -318,15 +319,15 @@ void dmr_dheader (dsd_opts * opts, dsd_state * state, uint8_t dheader[], uint8_t
       if (s_ab_fin) state->data_header_blocks[slot] = s_ab_fin;
 
       //Short Data: Defined
-      if (dpf == 13) fprintf (stderr, "\n  SD:D [DD_HEAD] - SAP %02d [%s] - BLOCKS %02d - DD %02X - PADb %d - FMT %02X [%s]", sap, sap_string, s_ab_fin, dd_format, sd_bp, dd_format, sddd_string);
+      if (dpf == 13) dmr_trace("\n  SD:D [DD_HEAD] - SAP %02d [%s] - BLOCKS %02d - DD %02X - PADb %d - FMT %02X [%s]", sap, sap_string, s_ab_fin, dd_format, sd_bp, dd_format, sddd_string);
       //Short Data: Raw or S/P
       if (dpf == 14)
       {
         //S/P has all appended block bits set to zero -- any other way to tell difference?
-        if (s_ab_fin == 0) fprintf (stderr, "\n  SD:S/P [SP_HEAD] - SAP %02d [%s] - SP %02d - DP %02d - S/P %02X", sap, sap_string, s_source_port, s_dest_port, s_status_precoded);
+        if (s_ab_fin == 0) dmr_trace("\n  SD:S/P [SP_HEAD] - SAP %02d [%s] - SP %02d - DP %02d - S/P %02X", sap, sap_string, s_source_port, s_dest_port, s_status_precoded);
 
         //Raw
-        else fprintf (stderr, "\n  SD:RAW [R_HEAD] - SAP %02d [%s] - BLOCKS %02d - SP %02d - DP %02d - SARQ %d - FMF %d - PDb %d", sap, sap_string, s_ab_fin, s_source_port, s_dest_port, sd_sarq, sd_f, sd_bp);
+        else dmr_trace("\n  SD:RAW [R_HEAD] - SAP %02d [%s] - BLOCKS %02d - SP %02d - DP %02d - SARQ %d - FMF %d - PDb %d", sap, sap_string, s_ab_fin, s_source_port, s_dest_port, sd_sarq, sd_f, sd_bp);
       }
 
       //6.2.2 The Response Requested (A) information element of the header shall be set to 0
@@ -334,7 +335,7 @@ void dmr_dheader (dsd_opts * opts, dsd_state * state, uint8_t dheader[], uint8_t
       if (a == 1)
       {
         state->data_conf_data[slot] = 1;
-        fprintf (stderr, " - Confirmed Data");
+        dmr_trace(" - Confirmed Data");
       }
 
     }
@@ -344,7 +345,7 @@ void dmr_dheader (dsd_opts * opts, dsd_state * state, uint8_t dheader[], uint8_t
     {
 
       //The SAP found here is the actual SAP of the message (like a P25 ndary SAP, and can chain together according to ETSI)
-      fprintf (stderr, " - SAP %02d [%s] - MFID %02X [%s]", p_sap, sap_string, p_mfid, mfid_string);
+      dmr_trace(" - SAP %02d [%s] - MFID %02X [%s]", p_sap, sap_string, p_mfid, mfid_string);
 
       //p_sap 1 on mfid 10 MNIS Header
       if (p_mfid == 0x10 && p_sap == 1)
@@ -379,7 +380,7 @@ void dmr_dheader (dsd_opts * opts, dsd_state * state, uint8_t dheader[], uint8_t
       if (p_sap != 1 && p_mfid == 0x77)
       {
 
-        fprintf (stderr, "\n Vertex Standard PDU ENC Header;");
+        dmr_trace("\n Vertex Standard PDU ENC Header;");
 
         //This Extended Header only seems to exist to signal encryption,
         //but is otherwise mostly empty aside from a FID and single 0x01 value
@@ -426,8 +427,8 @@ void dmr_dheader (dsd_opts * opts, dsd_state * state, uint8_t dheader[], uint8_t
         uint8_t key = (uint8_t)ConvertBitIntoBytes(&dheader_bits[24], 8);
         uint64_t mi = (uint64_t)ConvertBitIntoBytes(&dheader_bits[32], 40);
 
-        fprintf (stderr, "\n Hytera PDU ENC Header: MFID: %02X; ALG: %02X; Key ID: %02X;", p_mfid, alg, key);
-        if (mi != 0) fprintf (stderr, "MI: %010llX", (unsigned long long int)mi);
+        dmr_trace("\n Hytera PDU ENC Header: MFID: %02X; ALG: %02X; Key ID: %02X;", p_mfid, alg, key);
+        if (mi != 0) dmr_trace("MI: %010llX", (unsigned long long int)mi);
 
         //set to 0x100 so it won't trigger any weird flags, but still has a non-zero value to be checked later
         if (state->currentslot == 0) state->dmr_so = 0x100;
@@ -461,25 +462,25 @@ void dmr_dheader (dsd_opts * opts, dsd_state * state, uint8_t dheader[], uint8_t
           else state->dmr_soR = 0x100;
         }
 
-        fprintf (stderr, "\n DMRA PDU ENC Header:");
-        fprintf (stderr, " MFID: %02X;", (uint8_t)ConvertBitIntoBytes(&dheader_bits[8], 8));
-        fprintf (stderr, " ENC: %X;", (uint8_t)ConvertBitIntoBytes(&dheader_bits[20], 4));
+        dmr_trace("\n DMRA PDU ENC Header:");
+        dmr_trace(" MFID: %02X;", (uint8_t)ConvertBitIntoBytes(&dheader_bits[8], 8));
+        dmr_trace(" ENC: %X;", (uint8_t)ConvertBitIntoBytes(&dheader_bits[20], 4));
 
         if (state->currentslot == 0)
           state->payload_keyid = (uint8_t)ConvertBitIntoBytes(&dheader_bits[24], 8);
         else state->payload_keyidR = (uint8_t)ConvertBitIntoBytes(&dheader_bits[24], 8);
-        fprintf (stderr, " Key ID: %02X;", (uint8_t)ConvertBitIntoBytes(&dheader_bits[24], 8));
+        dmr_trace(" Key ID: %02X;", (uint8_t)ConvertBitIntoBytes(&dheader_bits[24], 8));
 
         //this uses the same 3 bit method found in the 'late entry' alg
         if (state->currentslot == 0) //could be 17,3
           state->payload_algid = (uint8_t)ConvertBitIntoBytes(&dheader_bits[17], 3);
         else state->payload_algidR = (uint8_t)ConvertBitIntoBytes(&dheader_bits[17], 3);
-        fprintf (stderr, " ALG: %02X;", (uint8_t)ConvertBitIntoBytes(&dheader_bits[17], 3));
-        if ((uint8_t)ConvertBitIntoBytes(&dheader_bits[17], 3) == 0) fprintf (stderr, " BP;");
-        if ((uint8_t)ConvertBitIntoBytes(&dheader_bits[17], 3) == 1) fprintf (stderr, " RC4;");
-        if ((uint8_t)ConvertBitIntoBytes(&dheader_bits[17], 3) == 2) fprintf (stderr, " DES56;");
-        if ((uint8_t)ConvertBitIntoBytes(&dheader_bits[17], 3) == 4) fprintf (stderr, " AES128;");
-        if ((uint8_t)ConvertBitIntoBytes(&dheader_bits[17], 3) == 5) fprintf (stderr, " AES256;");
+        dmr_trace(" ALG: %02X;", (uint8_t)ConvertBitIntoBytes(&dheader_bits[17], 3));
+        if ((uint8_t)ConvertBitIntoBytes(&dheader_bits[17], 3) == 0) dmr_trace(" BP;");
+        if ((uint8_t)ConvertBitIntoBytes(&dheader_bits[17], 3) == 1) dmr_trace(" RC4;");
+        if ((uint8_t)ConvertBitIntoBytes(&dheader_bits[17], 3) == 2) dmr_trace(" DES56;");
+        if ((uint8_t)ConvertBitIntoBytes(&dheader_bits[17], 3) == 4) dmr_trace(" AES128;");
+        if ((uint8_t)ConvertBitIntoBytes(&dheader_bits[17], 3) == 5) dmr_trace(" AES256;");
 
         if (state->currentslot == 0)
           state->payload_mi = (unsigned long long int)ConvertBitIntoBytes(&dheader_bits[48], 32);
@@ -487,7 +488,7 @@ void dmr_dheader (dsd_opts * opts, dsd_state * state, uint8_t dheader[], uint8_t
 
         //print MI only if this is not Moto BP (no MI on those)
         if ((uint32_t)ConvertBitIntoBytes(&dheader_bits[48], 32) != 0)
-          fprintf (stderr, " MI(32): %08X", (uint32_t)ConvertBitIntoBytes(&dheader_bits[48], 32));
+          dmr_trace(" MI(32): %08X", (uint32_t)ConvertBitIntoBytes(&dheader_bits[48], 32));
 
         //reset ks start value
         state->data_ks_start[slot] = 0;
@@ -499,7 +500,7 @@ void dmr_dheader (dsd_opts * opts, dsd_state * state, uint8_t dheader[], uint8_t
         //LRRP and ARS observed in the Remus samples when sent in this format, and then
         //returned in the uncompressed IPv4 / UDP Format attached to an ICMP PDU
 
-        fprintf (stderr, "\n Motorola Network Interface Service Header (MNIS); ");
+        dmr_trace("\n Motorola Network Interface Service Header (MNIS); ");
 
         //see: https://cwh050.blogspot.com/2019/08/what-does-mnis-do.html
         //see: https://github.com/DSheirer/sdrtrunk/blob/8718d04ef534553e6165b158ebd4d10efc1178cd/src/main/java/io/github/dsheirer/module/decode/dmr/message/type/ApplicationType.java
@@ -510,9 +511,9 @@ void dmr_dheader (dsd_opts * opts, dsd_state * state, uint8_t dheader[], uint8_t
       }
       else //if (p_mfid == 0x10)
       {
-        fprintf (stderr, "\n Unknown Extended Header: ");
+        dmr_trace("\n Unknown Extended Header: ");
         for (uint8_t i = 2; i < 10; i++)
-          fprintf (stderr, "%02X", (uint8_t)ConvertBitIntoBytes(&dheader_bits[0+(i*8)], 8));
+          dmr_trace("%02X", (uint8_t)ConvertBitIntoBytes(&dheader_bits[0+(i*8)], 8));
       }
       //End Setting DMR Data Packet Encryption Variables
     }
@@ -569,7 +570,7 @@ void dmr_dheader (dsd_opts * opts, dsd_state * state, uint8_t dheader[], uint8_t
 
   }
 
-  fprintf (stderr, "%s", KNRM);
+  dmr_trace("%s", KNRM);
 
 }
 
@@ -651,29 +652,29 @@ void dmr_udt_decoder (dsd_opts * opts, dsd_state * state, uint8_t * block_bytes,
   sprintf (udt_string, "UDT SRC: %d; TGT: %d; ", udt_source, udt_target);
 
   //initial linebreak
-  fprintf (stderr, "%s", KCYN);
-  fprintf (stderr, "\n ");
-  fprintf (stderr, "Slot %d - SRC: %d; TGT: %d; UDT ", slot+1, udt_source, udt_target);
+  dmr_trace("%s", KCYN);
+  dmr_trace("\n ");
+  dmr_trace("Slot %d - SRC: %d; TGT: %d; UDT ", slot+1, udt_source, udt_target);
 
   if (udt_format2 == 0x00)
   {
-    fprintf (stderr, "Binary Data;");
+    dmr_trace("Binary Data;");
     strcat (udt_string, "Binary Data; ");
   }
   else if (udt_format2 == 0x01) //appended addresses
   {
-    fprintf (stderr, "Appended Addressing;\n ");
+    dmr_trace("Appended Addressing;\n ");
     strcat (udt_string, "Appended Addressing; ");
     if (udt_uab == 1) end = 3;
     if (udt_uab == 2) end = 7;
     if (udt_uab == 3) end = 11;
     if (udt_uab == 4) end = 15;
-    if (add_res) fprintf (stderr, "RES: %d; ", add_res);
-    fprintf (stderr, "OK: %d; ", add_ok);
-    fprintf (stderr, "ADDR:");
+    if (add_res) dmr_trace("RES: %d; ", add_res);
+    dmr_trace("OK: %d; ", add_ok);
+    dmr_trace("ADDR:");
     for (i = 0; i < end; i++)
     {
-      fprintf (stderr, " %d;", (uint32_t)ConvertBitIntoBytes(&cs_bits[(i*24)+104], 24));
+      dmr_trace(" %d;", (uint32_t)ConvertBitIntoBytes(&cs_bits[(i*24)+104], 24));
     }
   }
   else if (udt_format2 == 0x02) //BCD 4-bit Dialer Digits
@@ -684,17 +685,17 @@ void dmr_udt_decoder (dsd_opts * opts, dsd_state * state, uint8_t * block_bytes,
     if (udt_uab == 4) end = 92;
     end -= udt_padnib; //subtract padnib since its also 4 bits
 
-    fprintf (stderr, "Dialer BCD: ");
+    dmr_trace("Dialer BCD: ");
     strcat (udt_string, "Dialer Digits: ");
     for (i = 0; i < end; i++)
     {
       //dialer digits 7.2.9
       int digit = (int)ConvertBitIntoBytes(&cs_bits[(i*4)+96], 4);
-      if (digit <  10) fprintf (stderr, "%d", digit); //numbers 0-9
-      else if (digit == 10) fprintf (stderr, "*"); //asterisk/star
-      else if (digit == 11) fprintf (stderr, "#"); //pound/hash
-      else if (digit == 15) fprintf (stderr, " "); //null character
-      else fprintf (stderr, "R:%X", digit); //reserved values on 12,13, and 14
+      if (digit <  10) dmr_trace("%d", digit); //numbers 0-9
+      else if (digit == 10) dmr_trace("*"); //asterisk/star
+      else if (digit == 11) dmr_trace("#"); //pound/hash
+      else if (digit == 15) dmr_trace(" "); //null character
+      else dmr_trace("R:%X", digit); //reserved values on 12,13, and 14
 
       char dc[2]; dc[1] = 0;
       if (digit < 10)
@@ -718,7 +719,7 @@ void dmr_udt_decoder (dsd_opts * opts, dsd_state * state, uint8_t * block_bytes,
     if (udt_uab == 3) end = 38;
     if (udt_uab == 4) end = 52;
     end -= udt_padnib/2; //this may be more complex since its 7, so /7 and then if %7, add +1?
-    fprintf (stderr, "ISO7 Text: "  );
+    dmr_trace("ISO7 Text: "  );
     strcat (udt_string, "ISO7 Text; ");
     // fprintf (stderr, " pad: %d; end: %d;", udt_padnib, end); //debug
     sprintf (state->event_history_s[slot].Event_History_Items[0].text_message, "%s", " ");
@@ -728,15 +729,15 @@ void dmr_udt_decoder (dsd_opts * opts, dsd_state * state, uint8_t * block_bytes,
       char i7c[2]; i7c[0] = iso7c; i7c[1] = 0;
       if (iso7c >= 0x20 && iso7c <= 0x7E) //Standard ASCII Set
       {
-        fprintf (stderr, "%c", iso7c);
+        dmr_trace("%c", iso7c);
         strcat (state->event_history_s[slot].Event_History_Items[0].text_message, i7c);
       }
-      else fprintf (stderr, " ");
+      else dmr_trace(" ");
     }
   }
   else if (udt_format2 == 0x04) //ISO8 format
   {
-    fprintf (stderr, "ISO8 Text: "  );
+    dmr_trace("ISO8 Text: "  );
     strcat (udt_string, "ISO8 Text; ");
     sprintf (state->event_history_s[slot].Event_History_Items[0].text_message, "%s", " ");
     if (udt_uab == 1) end = 10;
@@ -751,13 +752,13 @@ void dmr_udt_decoder (dsd_opts * opts, dsd_state * state, uint8_t * block_bytes,
       char i8c[2]; i8c[0] = iso8c; i8c[1] = 0; 
       if (iso8c >= 0x20 && iso8c <= 0x7E) //Standard ASCII Set
       {
-        fprintf (stderr, "%c", iso8c);
+        dmr_trace("%c", iso8c);
         strcat (state->event_history_s[slot].Event_History_Items[0].text_message, i8c);
       }
         
       // else if (iso8c >= 0x81 && iso8c <= 0xFE) //Extended ASCII Set
       //   fprintf (stderr, "%c", iso8c);
-      else fprintf (stderr, " ");
+      else dmr_trace(" ");
     }
   }
   else if (udt_format2 == 0x07) //UTF-16BE format
@@ -767,7 +768,7 @@ void dmr_udt_decoder (dsd_opts * opts, dsd_state * state, uint8_t * block_bytes,
     if (udt_uab == 3) end = 17;
     if (udt_uab == 4) end = 23;
     end -= udt_padnib/4;
-    fprintf (stderr, "UTF16 Text: "  );
+    dmr_trace("UTF16 Text: "  );
     // fprintf (stderr, " pad: %d; end: %d;", udt_padnib, end); //debug
     strcat (udt_string, "UTF16 Text; ");
     sprintf (state->event_history_s[slot].Event_History_Items[0].text_message, "%s", " ");
@@ -777,36 +778,36 @@ void dmr_udt_decoder (dsd_opts * opts, dsd_state * state, uint8_t * block_bytes,
       char u16[2]; u16[0] = utf16c & 0xFF; u16[1] = 0;
       if (utf16c >= 0x20 && utf16c != 0x7F) //avoid control chars
       {
-        fprintf (stderr, "%lc", utf16c); //will using lc work here? May depend on console locale settings?
+        dmr_trace("%lc", utf16c); //will using lc work here? May depend on console locale settings?
         if (utf16c >= 0x20 && utf16c < 0x7F)
           strcat (state->event_history_s[slot].Event_History_Items[0].text_message, u16);
       }
         
-      else fprintf (stderr, " ");
+      else dmr_trace(" ");
     }
   }
   else if (udt_format2 == 0x06) //IP
   {
     if (udt_uab == 1) //IP4
     {
-      fprintf (stderr, "IP4: ");
-      fprintf (stderr, "%d.",(uint8_t)ConvertBitIntoBytes(&cs_bits[96+0], 8));
-      fprintf (stderr, "%d.",(uint8_t)ConvertBitIntoBytes(&cs_bits[96+8], 8));
-      fprintf (stderr, "%d.",(uint8_t)ConvertBitIntoBytes(&cs_bits[96+16], 8));
-      fprintf (stderr, "%d", (uint8_t)ConvertBitIntoBytes(&cs_bits[96+24], 8));
+      dmr_trace("IP4: ");
+      dmr_trace("%d.",(uint8_t)ConvertBitIntoBytes(&cs_bits[96+0], 8));
+      dmr_trace("%d.",(uint8_t)ConvertBitIntoBytes(&cs_bits[96+8], 8));
+      dmr_trace("%d.",(uint8_t)ConvertBitIntoBytes(&cs_bits[96+16], 8));
+      dmr_trace("%d", (uint8_t)ConvertBitIntoBytes(&cs_bits[96+24], 8));
       strcat (udt_string, "IP4; ");
     }
     else //IP6
     {
-      fprintf (stderr, "IP6: ");
-      fprintf (stderr, "%04X:",(uint16_t)ConvertBitIntoBytes(&cs_bits[96+0], 16));
-      fprintf (stderr, "%04X:",(uint16_t)ConvertBitIntoBytes(&cs_bits[96+16], 16));
-      fprintf (stderr, "%04X:",(uint16_t)ConvertBitIntoBytes(&cs_bits[96+32], 16));
-      fprintf (stderr, "%04X:",(uint16_t)ConvertBitIntoBytes(&cs_bits[96+48], 16));
-      fprintf (stderr, "%04X:",(uint16_t)ConvertBitIntoBytes(&cs_bits[96+64], 16));
-      fprintf (stderr, "%04X:",(uint16_t)ConvertBitIntoBytes(&cs_bits[96+80], 16));
-      fprintf (stderr, "%04X:",(uint16_t)ConvertBitIntoBytes(&cs_bits[96+96], 16));
-      fprintf (stderr, "%04X", (uint16_t)ConvertBitIntoBytes(&cs_bits[96+112], 16));
+      dmr_trace("IP6: ");
+      dmr_trace("%04X:",(uint16_t)ConvertBitIntoBytes(&cs_bits[96+0], 16));
+      dmr_trace("%04X:",(uint16_t)ConvertBitIntoBytes(&cs_bits[96+16], 16));
+      dmr_trace("%04X:",(uint16_t)ConvertBitIntoBytes(&cs_bits[96+32], 16));
+      dmr_trace("%04X:",(uint16_t)ConvertBitIntoBytes(&cs_bits[96+48], 16));
+      dmr_trace("%04X:",(uint16_t)ConvertBitIntoBytes(&cs_bits[96+64], 16));
+      dmr_trace("%04X:",(uint16_t)ConvertBitIntoBytes(&cs_bits[96+80], 16));
+      dmr_trace("%04X:",(uint16_t)ConvertBitIntoBytes(&cs_bits[96+96], 16));
+      dmr_trace("%04X", (uint16_t)ConvertBitIntoBytes(&cs_bits[96+112], 16));
       strcat (udt_string, "IP6; ");
     }
   }
@@ -817,8 +818,8 @@ void dmr_udt_decoder (dsd_opts * opts, dsd_state * state, uint8_t * block_bytes,
     if (udt_uab == 3) end = 15;
     if (udt_uab == 4) end = 21;
     end -= udt_padnib/4;
-    fprintf (stderr, "Address: %d; ", (uint32_t)ConvertBitIntoBytes(&cs_bits[96+8], 24));
-    fprintf (stderr, "UTF16 Text: "  );
+    dmr_trace("Address: %d; ", (uint32_t)ConvertBitIntoBytes(&cs_bits[96+8], 24));
+    dmr_trace("UTF16 Text: "  );
     strcat (udt_string, "Mixed Add/Text; ");
     sprintf (state->event_history_s[slot].Event_History_Items[0].text_message, "Address: %d;", (uint32_t)ConvertBitIntoBytes(&cs_bits[96+8], 24));
     for (i = 0; i < end; i++) //368/16 = 21 character max
@@ -827,30 +828,30 @@ void dmr_udt_decoder (dsd_opts * opts, dsd_state * state, uint8_t * block_bytes,
       char u16[2]; u16[0] = utf16c & 0xFF; u16[1] = 0;
       if (utf16c >= 0x20 && utf16c != 0x7F) //avoid control chars
       {
-        fprintf (stderr, "%lc", utf16c);
+        dmr_trace("%lc", utf16c);
         if (utf16c >= 0x20 && utf16c < 0x7F)
           strcat (state->event_history_s[slot].Event_History_Items[0].text_message, u16);
       }
         
-      else fprintf (stderr, " ");
+      else dmr_trace(" ");
     }
   }
   else if (udt_format2 == 0x05)
   {
     //Would be nice to be able to test these all out to make sure the conditions are okay, etc
-    fprintf (stderr, "NMEA"  );
+    dmr_trace("NMEA"  );
     strcat (udt_string, "NMEA; ");
     if (cs_bits[96] == 1) //check if its encrypted first
-      fprintf (stderr, " Encrypted Format :("  ); //sad face
+      dmr_trace(" Encrypted Format :("  ); //sad face
     else if (udt_uab == 1)
       nmea_iec_61162_1 (opts, state, cs_bits+96, udt_source, 1); //short format w/ 1 appended block
     else if (udt_uab == 2)
       nmea_iec_61162_1 (opts, state, cs_bits+96, udt_source, 2); //standard long format w/ 2 appended blocks
     //check the 'spare' bits from 184 to 192 to see if this is a manufacturer specific nmea format
     else if (udt_uab == 3) //mfid format w/ 2 appended blocks -- format unspecified
-      fprintf  (stderr, " Unspecified MFID Format: %02X;", (uint8_t)ConvertBitIntoBytes(&cs_bits[184], 8));
+      dmr_trace(" Unspecified MFID Format: %02X;", (uint8_t)ConvertBitIntoBytes(&cs_bits[184], 8));
     else
-      fprintf (stderr, " Reserved Format; ");
+      dmr_trace(" Reserved Format; ");
   }
   else if (udt_format2 == 0x0B)
   {
@@ -858,23 +859,23 @@ void dmr_udt_decoder (dsd_opts * opts, dsd_state * state, uint8_t * block_bytes,
     //but could also be full blown LIP protocol that is also found in tetra that would require the PDU
     //type bit to be read and then to decode accordingly, this assumes its the modified Short PDU that USBD uses
     strcat (udt_string, "LIP; ");
-    fprintf (stderr, "\n");
+    dmr_trace("\n");
     lip_protocol_decoder (opts, state, cs_bits+96); //start on first appended block, and not header
 
   }
   else if (udt_format2 == 0x08 || udt_format2 == 0x09)
   {
-    fprintf (stderr, "MFID SPEC %02X: ", udt_format2);
+    dmr_trace("MFID SPEC %02X: ", udt_format2);
     //use -Z to expose this
     strcat (udt_string, "MFID Specific; ");
   }
   else
   {
-    fprintf (stderr, "Reserved %02X: ", udt_format2);
+    dmr_trace("Reserved %02X: ", udt_format2);
     strcat (udt_string, "Reserved; ");
     //use -Z to expose this
   }
-  fprintf (stderr, "%s", KNRM);
+  dmr_trace("%s", KNRM);
 
   if (slot == 0)
   {
@@ -1121,17 +1122,17 @@ void dmr_block_assembler (dsd_opts * opts, dsd_state * state, uint8_t block_byte
         kiv[8] = ((mi & 0xFF) >> 0);
 
         //print alg/key and value if loaded
-        fprintf (stderr, "\n PDU ALG: %02X; Key ID: %02X;", alg, kid);
-        if (alg != 0 && mi != 0) fprintf (stderr, " MI(32): %08llX;", mi);
-        if (alg == 0) fprintf (stderr, " Moto BP;");
-        if (alg == 1) fprintf (stderr, " RC4;");
-        if (alg == 2) fprintf (stderr, " DES;");
-        if (alg == 4) fprintf (stderr, " AES128;");
-        if (alg == 5) fprintf (stderr, " AES256;");
-        if (alg == 7) fprintf (stderr, " VTX STD;");
-        if (alg == 0x68) fprintf (stderr, " Hytera BP;");
-        if (alg == 0xD0) fprintf (stderr, " Hytera EP;");
-        if (R && alg != 0) fprintf (stderr, " Key: %010llX;", R);
+        dmr_trace("\n PDU ALG: %02X; Key ID: %02X;", alg, kid);
+        if (alg != 0 && mi != 0) dmr_trace(" MI(32): %08llX;", mi);
+        if (alg == 0) dmr_trace(" Moto BP;");
+        if (alg == 1) dmr_trace(" RC4;");
+        if (alg == 2) dmr_trace(" DES;");
+        if (alg == 4) dmr_trace(" AES128;");
+        if (alg == 5) dmr_trace(" AES256;");
+        if (alg == 7) dmr_trace(" VTX STD;");
+        if (alg == 0x68) dmr_trace(" Hytera BP;");
+        if (alg == 0xD0) dmr_trace(" Hytera EP;");
+        if (R && alg != 0) dmr_trace(" Key: %010llX;", R);
 
         //generate 128-bit IV from 32-bit MI
         //expand 32-bit MI to 128-bit IV for AES mode data decryption
@@ -1143,7 +1144,7 @@ void dmr_block_assembler (dsd_opts * opts, dsd_state * state, uint8_t block_byte
             state->payload_algid += 0x20;
           else state->payload_algidR += 0x20;
 
-          fprintf (stderr, "\n");
+          dmr_trace("\n");
           LFSR128d(state);
           if (state->currentslot == 0)
             memcpy (maes, state->aes_iv, sizeof(maes));
@@ -1304,7 +1305,7 @@ void dmr_block_assembler (dsd_opts * opts, dsd_state * state, uint8_t block_byte
             bp_key = BPK[state->K];
             ob[0] = (bp_key >> 8) & 0xFF;
             ob[1] = (bp_key >> 0) & 0xFF;
-            fprintf (stderr, " Key: %lld : %04X;", state->K, bp_key);
+            dmr_trace(" Key: %lld : %04X;", state->K, bp_key);
           }
 
           if (bp_key != 0)
@@ -1339,9 +1340,9 @@ void dmr_block_assembler (dsd_opts * opts, dsd_state * state, uint8_t block_byte
       //decode PDU
       if (enc_check == 1 && decrypted_pdu == 0) //check for encryption and if it was decrypted first or not
       {
-        fprintf (stderr, "%s", KRED);
-        fprintf (stderr, "\n Slot %d - Encrypted PDU;", slot+1);
-        fprintf (stderr, "%s", KNRM);
+        dmr_trace("%s", KRED);
+        dmr_trace("\n Slot %d - Encrypted PDU;", slot+1);
+        dmr_trace("%s", KNRM);
 
         uint8_t alg = 0;
         uint8_t kid = 0;
@@ -1392,20 +1393,20 @@ void dmr_block_assembler (dsd_opts * opts, dsd_state * state, uint8_t block_byte
           uint32_t msrc = state->dmr_lrrp_source[slot];
           uint32_t mdst = state->dmr_lrrp_target[slot];
 
-          fprintf (stderr, "\n SRC(MNIS): %08d; ", msrc);
-          fprintf (stderr, "\n DST(MNIS): %08d; ", mdst);
+          dmr_trace("\n SRC(MNIS): %08d; ", msrc);
+          dmr_trace("\n DST(MNIS): %08d; ", mdst);
 
           //TODO: Look for samples with various types in them
           uint8_t  mnis_type  = state->dmr_pdu_sf[slot][4];
-          if      (mnis_type == 0x01) fprintf (stderr, "MNIS LOCN; ");
-          else if (mnis_type == 0x11) fprintf (stderr, "MNIS LRRP; ");
-          else if (mnis_type == 0x33) fprintf (stderr, "MNIS ARS;  ");
-          else if (mnis_type == 0x88) fprintf (stderr, "MNIS XCMP; ");
-          else fprintf (stderr, "Unknown MNIS Type: %02X; ", mnis_type);
+          if      (mnis_type == 0x01) dmr_trace("MNIS LOCN; ");
+          else if (mnis_type == 0x11) dmr_trace("MNIS LRRP; ");
+          else if (mnis_type == 0x33) dmr_trace("MNIS ARS;  ");
+          else if (mnis_type == 0x88) dmr_trace("MNIS XCMP; ");
+          else dmr_trace("Unknown MNIS Type: %02X; ", mnis_type);
 
           //unknown value after type field and before start of data field (at least on LRRP)
           uint16_t mnis_unk = (state->dmr_pdu_sf[slot][5] << 8) | state->dmr_pdu_sf[slot][6];
-          fprintf (stderr, " ???: %04X", mnis_unk);
+          dmr_trace(" ???: %04X", mnis_unk);
 
           sprintf (state->dmr_lrrp_gps[slot], "MNIS SRC: %d; DST: %d; ", msrc, mdst);
 
@@ -1445,25 +1446,25 @@ void dmr_block_assembler (dsd_opts * opts, dsd_state * state, uint8_t block_byte
       if (CRCCorrect) ; //print nothing
       else
       {
-        fprintf (stderr, "%s", KRED);
-        fprintf (stderr, "\n Slot %d - Multi Block PDU Message CRC32 ERR", slot+1);
+        dmr_trace("%s", KRED);
+        dmr_trace("\n Slot %d - Multi Block PDU Message CRC32 ERR", slot+1);
 
-        fprintf (stderr, "%s", KNRM);
+        dmr_trace("%s", KNRM);
 
       }
 
       //Full Super Frame Type 1 - Payload Output
       if (opts->payload == 1)
       {
-        fprintf (stderr, "%s", KGRN);
-        fprintf (stderr, "\n Slot %d - Multi Block PDU Message\n  ", slot+1);
+        dmr_trace("%s", KGRN);
+        dmr_trace("\n Slot %d - Multi Block PDU Message\n  ", slot+1);
         for (i = 0; i < ((blocks+1)*block_len); i++)
         {
-          if ( (i != 0) && (i % 12 == 0) ) fprintf (stderr, "\n  ");
-          fprintf (stderr, "%02X", state->dmr_pdu_sf[slot][i]);
+          if ( (i != 0) && (i % 12 == 0) ) dmr_trace("\n  ");
+          dmr_trace("%02X", state->dmr_pdu_sf[slot][i]);
         }
 
-        fprintf (stderr, "%s ", KNRM);
+        dmr_trace("%s ", KNRM);
       }
 
       //reset data header format storage
@@ -1578,13 +1579,13 @@ void dmr_block_assembler (dsd_opts * opts, dsd_state * state, uint8_t block_byte
       }
       else
       {
-        fprintf (stderr, "%s", KRED);
-        fprintf (stderr, "\n Slot %d - Multi Block Control Message CRC16 ERR", slot+1);
+        dmr_trace("%s", KRED);
+        dmr_trace("\n Slot %d - Multi Block Control Message CRC16 ERR", slot+1);
 
         //debug print
-        fprintf (stderr, " %X - %X", CRCExtracted, CRCComputed);
+        dmr_trace(" %X - %X", CRCExtracted, CRCComputed);
         // fprintf (stderr, " Len: %d", ((blocks+0)*96)-16);
-        fprintf (stderr, "%s", KNRM);
+        dmr_trace("%s", KNRM);
       }
 
       //cspdu will only act on any fid/opcodes if good CRC to prevent falsing on control signalling
@@ -1596,21 +1597,21 @@ void dmr_block_assembler (dsd_opts * opts, dsd_state * state, uint8_t block_byte
       //Full Super Frame MBC/UDT - Debug Output
       if (opts->payload == 1)
       {
-        fprintf (stderr, "%s", KGRN);
-        fprintf (stderr, "\n Slot %d - Multi Block Control Message\n  ", slot+1);
+        dmr_trace("%s", KGRN);
+        dmr_trace("\n Slot %d - Multi Block Control Message\n  ", slot+1);
         for (i = 0; i < ((blocks+1)*block_len); i++)
         {
-          fprintf (stderr, "%02X", state->dmr_pdu_sf[slot][i]);
+          dmr_trace("%02X", state->dmr_pdu_sf[slot][i]);
           if (i == 11 || i == 23 || i == 35 || i == 47 || i == 59 || i == 71 || i == 83 || i == 95)
           {
-            fprintf (stderr, "\n  ");
+            dmr_trace("\n  ");
           }
         }
-        fprintf (stderr, "%s", KRED);
-        if (mbc_crc_good[0] == 0) fprintf (stderr, "MBC/UDT Header CRC ERR ");
-        if (mbc_crc_good[1] == 0) fprintf (stderr, "MBC/UDT Blocks CRC ERR ");
-        if (pf) fprintf (stderr, "MBC/UDT Header/Blocks Protected ");
-        fprintf (stderr, "%s ", KNRM);
+        dmr_trace("%s", KRED);
+        if (mbc_crc_good[0] == 0) dmr_trace("MBC/UDT Header CRC ERR ");
+        if (mbc_crc_good[1] == 0) dmr_trace("MBC/UDT Blocks CRC ERR ");
+        if (pf) dmr_trace("MBC/UDT Header/Blocks Protected ");
+        dmr_trace("%s ", KNRM);
       }
     } //end last block flag on MBC
 

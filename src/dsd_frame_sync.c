@@ -16,6 +16,8 @@
  */
 
 #include "dsd.h"
+#include "dmr_log.h"
+static int dmr_sync_logged;
 #include <limits.h>
 #include <locale.h>
 
@@ -23,6 +25,11 @@ void
 printFrameSync (dsd_opts * opts, dsd_state * state, char *frametype, int offset, char *modulation)
 {
   UNUSED3(state, offset, modulation);
+  if (dmr_logging != DMR_FULL && strstr(frametype, "DMR"))
+  {
+    dmr_log_sync(&dmr_sync_logged, 1);
+    return;
+  }
 
   char * timestr = getTimeC();
   if (opts->verbose > 0)
@@ -1400,7 +1407,10 @@ getFrameSync (dsd_opts * opts, dsd_state * state)
             {
               if ((opts->errorbars == 1) && (opts->verbose > 1) && (state->carrier == 1))
                 {
-                  fprintf (stderr,"Sync: no sync\n");
+                  if (dmr_sync_logged)
+                    dmr_log_sync(&dmr_sync_logged, 0);
+                  else
+                    fprintf (stderr,"Sync: no sync\n");
                   // fprintf (stderr,"Press CTRL + C to close.\n");
 
                 }

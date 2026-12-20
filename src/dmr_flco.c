@@ -10,6 +10,7 @@
  *-----------------------------------------------------------------------------*/
 
 #include "dsd.h"
+#include "dmr_log.h"
 
 //combined flco handler (vlc, tlc, emb), minus the superfluous structs and strings
 void dmr_flco (dsd_opts * opts, dsd_state * state, uint8_t lc_bits[], uint32_t CRCCorrect, uint32_t * IrrecoverableErrors, uint8_t type)
@@ -106,46 +107,46 @@ void dmr_flco (dsd_opts * opts, dsd_state * state, uint8_t lc_bits[], uint32_t C
         state->lasttgR = t_target;
       }
 
-      fprintf (stderr, "\n%s", KYEL);
-      fprintf (stderr, " SLOT %d ", slot+1);
-      fprintf(stderr, "TGT=%u SRC=%u ", t_target, source);
-      fprintf (stderr, "Encrypted Pseudo Call Information");
-      fprintf (stderr, "%s", KNRM);
+      dmr_trace("\n%s", KYEL);
+      dmr_trace(" SLOT %d ", slot+1);
+      dmr_trace("TGT=%u SRC=%u ", t_target, source);
+      dmr_trace("Encrypted Pseudo Call Information");
+      dmr_trace("%s", KNRM);
 
       return;
     }
     else if (type == 2)
     {
-      fprintf (stderr, "\n%s", KRED);
-      fprintf (stderr, " SLOT %d", slot+1);
-      fprintf (stderr, " TLC Encrypted;");
-      fprintf (stderr, "%s", KNRM);
+      dmr_trace("\n%s", KRED);
+      dmr_trace(" SLOT %d", slot+1);
+      dmr_trace(" TLC Encrypted;");
+      dmr_trace("%s", KNRM);
       return;
     }
     else if (type == 3)
     {
-      fprintf (stderr, "%s", KRED);
-      fprintf (stderr, " SLOT %d", slot+1);
-      fprintf (stderr, " EMB LC Encrypted;");
-      fprintf (stderr, "%s", KNRM);
+      dmr_trace("%s", KRED);
+      dmr_trace(" SLOT %d", slot+1);
+      dmr_trace(" EMB LC Encrypted;");
+      dmr_trace("%s", KNRM);
       return;
     }
   }
   //HOTA CTX was not recovered, so dump that and return;
   else if (state->hota_key_loaded && state->hota_ctx_ok[slot] == 0 && type == 3)
   {
-    fprintf (stderr, "%s", KRED);
-    fprintf (stderr, " SLOT %d", slot+1);
-    fprintf (stderr, " EMB LC Missing CTX; Encrypted;");
-    fprintf (stderr, "%s", KNRM);
+    dmr_trace("%s", KRED);
+    dmr_trace(" SLOT %d", slot+1);
+    dmr_trace(" EMB LC Missing CTX; Encrypted;");
+    dmr_trace("%s", KNRM);
     return;
   }
   else if (state->hota_key_loaded && *IrrecoverableErrors != 0 && type != 3)
   {
-    fprintf (stderr, "\n%s", KRED);
-    fprintf (stderr, " SLOT %d", slot+1);
-    fprintf (stderr, " BPTC Irrecoverable Errors; Encrypted;");
-    fprintf (stderr, "%s", KNRM);
+    dmr_trace("\n%s", KRED);
+    dmr_trace(" SLOT %d", slot+1);
+    dmr_trace(" BPTC Irrecoverable Errors; Encrypted;");
+    dmr_trace("%s", KNRM);
     return;
   }
 
@@ -171,11 +172,11 @@ void dmr_flco (dsd_opts * opts, dsd_state * state, uint8_t lc_bits[], uint32_t C
   //check protect flag
   if (pf == 1)
   {
-    if (type == 1) fprintf (stderr, "%s \n", KRED);
-    if (type == 2) fprintf (stderr, "%s \n", KRED);
-    if (type == 3) fprintf (stderr, "%s", KRED);
-    fprintf (stderr, " SLOT %d", state->currentslot+1);
-    fprintf (stderr, " Protected LC ");
+    if (type == 1) dmr_trace("%s \n", KRED);
+    if (type == 2) dmr_trace("%s \n", KRED);
+    if (type == 3) dmr_trace("%s", KRED);
+    dmr_trace(" SLOT %d", state->currentslot+1);
+    dmr_trace(" Protected LC ");
     goto END_FLCO;
   }
 
@@ -246,11 +247,11 @@ void dmr_flco (dsd_opts * opts, dsd_state * state, uint8_t lc_bits[], uint32_t C
       //flco 0x28 has also been observed lately but the tg and src values don't match
       //flco 0x29 just observed, similar pattern to 0x08 listed above
       //another flco 0x10 does seem to match, so is probably capmax group call flco
-      if (type == 1) fprintf (stderr, "%s \n", KCYN);
-      if (type == 2) fprintf (stderr, "%s \n", KCYN);
-      if (type == 3) fprintf (stderr, "%s", KCYN);
-      fprintf (stderr, " SLOT %d", state->currentslot+1);
-      fprintf (stderr, " Motorola");
+      if (type == 1) dmr_trace("%s \n", KCYN);
+      if (type == 2) dmr_trace("%s \n", KCYN);
+      if (type == 3) dmr_trace("%s", KCYN);
+      dmr_trace(" SLOT %d", state->currentslot+1);
+      dmr_trace(" Motorola");
       unk = 1;
       goto END_FLCO;
     }
@@ -258,10 +259,10 @@ void dmr_flco (dsd_opts * opts, dsd_state * state, uint8_t lc_bits[], uint32_t C
     //7.1.1.1 Terminator Data Link Control PDU - ETSI TS 102 361-3 V1.2.1 (2013-07)
     if (type == 2 && flco == 0x30)
     {
-      fprintf (stderr, "%s \n", KRED);
-      fprintf (stderr, " SLOT %d", state->currentslot+1);
-      fprintf (stderr, " Data Terminator (TD_LC) ");
-      fprintf (stderr, "%s", KNRM);
+      dmr_trace("%s \n", KRED);
+      dmr_trace(" SLOT %d", state->currentslot+1);
+      dmr_trace(" Data Terminator (TD_LC) ");
+      dmr_trace("%s", KNRM);
 
       //reset data header format storage
       state->data_header_format[slot] = 7;
@@ -284,13 +285,13 @@ void dmr_flco (dsd_opts * opts, dsd_state * state, uint8_t lc_bits[], uint32_t C
     //Tait Talker Alias
     if (fid == 0x58 && flco == 0x08 && type == 3)
     {
-      fprintf (stderr, "%s", KCYN);
-      fprintf (stderr, " SLOT %d", state->currentslot+1);
-      fprintf (stderr, " Tait Talker Alias: ");
+      dmr_trace("%s", KCYN);
+      dmr_trace(" SLOT %d", state->currentslot+1);
+      dmr_trace(" Tait Talker Alias: ");
       char tta_str[8]; memset(tta_str, 0, sizeof(tta_str));
       for (int i = 0; i < 7; i++)
         tta_str[i] = (uint8_t)ConvertBitIntoBytes(&lc_bits[16+(i*8)], 8);
-      fprintf (stderr, "%s", tta_str);
+      dmr_trace("%s", tta_str);
       uint32_t source = 0;
       if (slot == 0)
         source = state->lastsrc;
@@ -307,11 +308,11 @@ void dmr_flco (dsd_opts * opts, dsd_state * state, uint8_t lc_bits[], uint32_t C
     {
       //NOTE: fid 0x58 (tait) had a single flco 0x06 emb observed, but without the other blocks (4,5,7) for an alias
       //will need to observe this one, or just remove it from the list, going to isolate tait lc for now
-      if (type == 1) fprintf (stderr, "%s \n", KCYN);
-      if (type == 2) fprintf (stderr, "%s \n", KCYN);
-      if (type == 3) fprintf (stderr, "%s", KCYN);
-      fprintf (stderr, " SLOT %d", state->currentslot+1);
-      fprintf (stderr, " Tait");
+      if (type == 1) dmr_trace("%s \n", KCYN);
+      if (type == 2) dmr_trace("%s \n", KCYN);
+      if (type == 3) dmr_trace("%s", KCYN);
+      dmr_trace(" SLOT %d", state->currentslot+1);
+      dmr_trace(" Tait");
       unk = 1;
       goto END_FLCO;
     }
@@ -352,37 +353,37 @@ void dmr_flco (dsd_opts * opts, dsd_state * state, uint8_t lc_bits[], uint32_t C
       for (int i = 0; i < 16; i++) target_hash[i] = lc_bits[32+i];
       tg_hash = crc8 (target_hash, 16);
 
-      fprintf (stderr, "%s \n", KGRN);
-      fprintf (stderr, " SLOT %d ", state->currentslot+1);
-      if (opts->payload == 1) fprintf(stderr, "FLCO=0x%02X FID=0x%02X ", flco, fid);
-      fprintf (stderr, "TGT=%u SRC=%u ", target, source);
+      dmr_trace("%s \n", KGRN);
+      dmr_trace(" SLOT %d ", state->currentslot+1);
+      if (opts->payload == 1) dmr_trace("FLCO=0x%02X FID=0x%02X ", flco, fid);
+      dmr_trace("TGT=%u SRC=%u ", target, source);
 
-      fprintf (stderr, "Hytera XPT ");
+      dmr_trace("Hytera XPT ");
 
       //Group ID ranges from 1 to 240; emergency group call ID ranges from 250 to 254; all call ID is 255.
       if (reserved == 1)
       {
-        fprintf (stderr, "Group "); //according to observation
-        if (target > 248 && target < 255) fprintf (stderr, "Emergency ");
-        if (target == 255) fprintf (stderr, "All ");
+        dmr_trace("Group "); //according to observation
+        if (target > 248 && target < 255) dmr_trace("Emergency ");
+        if (target == 255) dmr_trace("All ");
       }
-      else fprintf (stderr, "Private "); //according to observation
-      fprintf (stderr, "Call Alert "); //Alert or Grant
+      else dmr_trace("Private "); //according to observation
+      dmr_trace("Call Alert "); //Alert or Grant
 
       //reorganized all the 'extra' data to a second line and added extra verbosity
-      if (opts->payload == 1) fprintf (stderr, "\n  ");
-      if (opts->payload == 1) fprintf (stderr, "%s", KYEL);
+      if (opts->payload == 1) dmr_trace("\n  ");
+      if (opts->payload == 1) dmr_trace("%s", KYEL);
       //only display the hashed tgt value if its a private call and not a group call
-      if (reserved == 0 && opts->payload == 1) fprintf(stderr, "TGT Hash=%d; ", tg_hash);
-      if (opts->payload == 1) fprintf(stderr, "HSK=%X; ", xpt_hand);
+      if (reserved == 0 && opts->payload == 1) dmr_trace("TGT Hash=%d; ", tg_hash);
+      if (opts->payload == 1) dmr_trace("HSK=%X; ", xpt_hand);
       //extra verbosity on handshake types found in the patent
       if (opts->payload == 1)
       {
-        fprintf (stderr, "Handshake - ");
-        if (xpt_hand == 0) fprintf (stderr, "Ordinary; ");
-        else if (xpt_hand == 1) fprintf (stderr, "Callback/Alarm Interrupt; ");
-        else if (xpt_hand == 2) fprintf (stderr, "Release Channel Interrupt; ");
-        else fprintf (stderr, "Reserved; ");
+        dmr_trace("Handshake - ");
+        if (xpt_hand == 0) dmr_trace("Ordinary; ");
+        else if (xpt_hand == 1) dmr_trace("Callback/Alarm Interrupt; ");
+        else if (xpt_hand == 2) dmr_trace("Release Channel Interrupt; ");
+        else dmr_trace("Reserved; ");
       }
 
       // if (opts->payload == 1)
@@ -394,10 +395,10 @@ void dmr_flco (dsd_opts * opts, dsd_state * state, uint8_t lc_bits[], uint32_t C
       // }
 
       //logical repeater channel, not the logical slot value in the CSBK
-      if (opts->payload == 1) fprintf(stderr, "Call on LCN %d; ", xpt_int); //LCN channel call or 'interrupt' will occur on
+      if (opts->payload == 1) dmr_trace("Call on LCN %d; ", xpt_int); //LCN channel call or 'interrupt' will occur on
       // if (opts->payload == 1) fprintf(stderr, "RS A[%01X]B[%02X]C[%02X]; ", xpt_res_a, xpt_res_b, xpt_res_c); //leftover bits
-      if (opts->payload == 1) fprintf (stderr, "Free LCN %d; ", xpt_free); //current free repeater LCN channel
-      fprintf (stderr, "%s ", KNRM);
+      if (opts->payload == 1) dmr_trace("Free LCN %d; ", xpt_free); //current free repeater LCN channel
+      dmr_trace("%s ", KNRM);
 
       //add string for ncurses terminal display
       sprintf (state->dmr_site_parms, "Free LCN - %d ", xpt_free);
@@ -409,11 +410,11 @@ void dmr_flco (dsd_opts * opts, dsd_state * state, uint8_t lc_bits[], uint32_t C
     //Hytera XPT 'Others' -- moved the patent opcodes here as well for now
     if ( fid == 0x68 && (flco == 0x13 || flco == 0x31 || flco == 0x2E || flco == 0x2F) )
     {
-      if (type == 1) fprintf (stderr, "%s \n", KCYN);
-      if (type == 2) fprintf (stderr, "%s \n", KCYN);
-      if (type == 3) fprintf (stderr, "%s", KCYN);
-      fprintf (stderr, " SLOT %d", state->currentslot+1);
-      fprintf (stderr, " Hytera ");
+      if (type == 1) dmr_trace("%s \n", KCYN);
+      if (type == 2) dmr_trace("%s \n", KCYN);
+      if (type == 3) dmr_trace("%s", KCYN);
+      dmr_trace(" SLOT %d", state->currentslot+1);
+      dmr_trace(" Hytera ");
       unk = 1;
       goto END_FLCO;
     }
@@ -422,11 +423,11 @@ void dmr_flco (dsd_opts * opts, dsd_state * state, uint8_t lc_bits[], uint32_t C
     //removed tait from the list, added hytera 0x08, added Kirisun and KW Scrambler LC
     if (fid != 0 && fid != 0x68 && fid != 0x10 && fid != 0x08 && fid != 0x0A && is_kenwood_sc == 0)
     {
-      if (type == 1) fprintf (stderr, "%s \n", KYEL);
-      if (type == 2) fprintf (stderr, "%s \n", KYEL);
-      if (type == 3) fprintf (stderr, "%s", KYEL);
-      fprintf (stderr, " SLOT %d", state->currentslot+1);
-      fprintf (stderr, " Unknown LC ");
+      if (type == 1) dmr_trace("%s \n", KYEL);
+      if (type == 2) dmr_trace("%s \n", KYEL);
+      if (type == 3) dmr_trace("%s", KYEL);
+      dmr_trace(" SLOT %d", state->currentslot+1);
+      dmr_trace(" Unknown LC ");
       unk = 1;
       goto END_FLCO;
     }
@@ -440,15 +441,15 @@ void dmr_flco (dsd_opts * opts, dsd_state * state, uint8_t lc_bits[], uint32_t C
       uint8_t alg = (uint8_t)ConvertBitIntoBytes(&lc_bits[0], 8);
       uint8_t key = (uint8_t)ConvertBitIntoBytes(&lc_bits[16], 8);
       unsigned long long int mi = (unsigned long long int)ConvertBitIntoBytes(&lc_bits[24], 40);
-      fprintf (stderr, "%s", KYEL);
-      fprintf (stderr, " Slot %d Alg: %02X; KEY ID: %02X; MI(40): %010llX;", slot+1, alg, key, mi);
-      fprintf (stderr, " Hytera Enhanced; ");
+      dmr_trace("%s", KYEL);
+      dmr_trace(" Slot %d Alg: %02X; KEY ID: %02X; MI(40): %010llX;", slot+1, alg, key, mi);
+      dmr_trace(" Hytera Enhanced; ");
 
       if (slot == 0 && state->R != 0)
-        fprintf (stderr, "Key: %010llX; ", state->R);
+        dmr_trace("Key: %010llX; ", state->R);
 
       if (slot == 1 && state->RR != 0)
-        fprintf (stderr, "Key: %010llX; ", state->RR);
+        dmr_trace("Key: %010llX; ", state->RR);
 
       for (int i = 0; i < 8; i++)
       {
@@ -489,12 +490,12 @@ void dmr_flco (dsd_opts * opts, dsd_state * state, uint8_t lc_bits[], uint32_t C
         {;}
       else
       {
-        fprintf (stderr, "%s", KRED);
-        fprintf (stderr, " (Checksum Err);");
-        fprintf (stderr, "\n");
+        dmr_trace("%s", KRED);
+        dmr_trace(" (Checksum Err);");
+        dmr_trace("\n");
       }
 
-      fprintf (stderr, "%s ", KNRM);
+      dmr_trace("%s ", KNRM);
       goto END_FLCO;
     }
   }
@@ -603,14 +604,14 @@ void dmr_flco (dsd_opts * opts, dsd_state * state, uint8_t lc_bits[], uint32_t C
       }
     }
 
-    if (type == 1) fprintf (stderr, "%s \n", KGRN);
-    if (type == 2) fprintf (stderr, "%s \n", KRED);
-    if (type == 3) fprintf (stderr, "%s", KGRN);
+    if (type == 1) dmr_trace("%s \n", KGRN);
+    if (type == 2) dmr_trace("%s \n", KRED);
+    if (type == 3) dmr_trace("%s", KGRN);
 
-    fprintf (stderr, " SLOT %d ", state->currentslot+1);
-    fprintf(stderr, "TGT=%u SRC=%u ", target, source);
-    if (opts->payload == 1 && is_xpt == 1 && flco == 0x3) fprintf(stderr, "HASH=%d ", tg_hash);
-    if (opts->payload == 1) fprintf(stderr, "FLCO=0x%02X FID=0x%02X SVC=0x%02X ", flco, fid, so);
+    dmr_trace(" SLOT %d ", state->currentslot+1);
+    dmr_trace("TGT=%u SRC=%u ", target, source);
+    if (opts->payload == 1 && is_xpt == 1 && flco == 0x3) dmr_trace("HASH=%d ", tg_hash);
+    if (opts->payload == 1) dmr_trace("FLCO=0x%02X FID=0x%02X SVC=0x%02X ", flco, fid, so);
 
     //0x04 and 0x05 on a TLC seem to indicate a Cap + Private Call Terminator <--need to find this again and re-evaluate
     //0x04 on a VLC seems to indicate a Cap+ Group Call Header   <--single bit flip from normal group
@@ -624,40 +625,40 @@ void dmr_flco (dsd_opts * opts, dsd_state * state, uint8_t lc_bits[], uint32_t C
     {
       // sprintf (state->call_string[slot], " Cap+");
       sprintf (state->call_string[slot], "%s","");
-      fprintf (stderr, "Cap+ ");
+      dmr_trace("Cap+ ");
       if (flco == 0x4)
       {
         // strcat (state->call_string[slot], " Grp");
         sprintf (state->call_string[slot], "   Group ");
-        fprintf (stderr, "Group ");
+        dmr_trace("Group ");
         state->gi[slot] = 0;
       }
       else
       {
         // strcat (state->call_string[slot], " Pri");
         sprintf (state->call_string[slot], " Private ");
-        fprintf (stderr, "Private ");
+        dmr_trace("Private ");
         state->gi[slot] = 1;
       }
     }
     else if (flco == 0x3 || flco == 0x13 || flco == 0x23) //UU_V_Ch_Usr
     {
       sprintf (state->call_string[slot], " Private ");
-      fprintf (stderr, "Private ");
+      dmr_trace("Private ");
       state->gi[slot] = 1;
     }
     else //Grp_V_Ch_Usr
     {
       sprintf (state->call_string[slot], "   Group ");
-      fprintf (stderr, "Group ");
+      dmr_trace("Group ");
       state->gi[slot] = 0;
     }
 
     if(so & 0x80)
     {
       strcat (state->call_string[slot], " Emergency  ");
-      fprintf (stderr, "%s", KRED);
-      fprintf(stderr, "Emergency ");
+      dmr_trace("%s", KRED);
+      dmr_trace("Emergency ");
     }
     else strcat (state->call_string[slot], "            ");
 
@@ -665,8 +666,8 @@ void dmr_flco (dsd_opts * opts, dsd_state * state, uint8_t lc_bits[], uint32_t C
     {
       //REMUS! Uncomment Line Below if desired
       // strcat (state->call_string[slot], " Encrypted");
-      fprintf (stderr, "%s", KRED);
-      fprintf(stderr, "Encrypted ");
+      dmr_trace("%s", KRED);
+      dmr_trace("Encrypted ");
 
       //experimental TG LO/B if ENC trunked following disabled //DMR -- LO Trunked Enc Calls WIP; #121
       if (opts->p25_trunk == 1 && opts->trunk_tune_enc_calls == 0) //&& type != 2
@@ -725,25 +726,25 @@ void dmr_flco (dsd_opts * opts, dsd_state * state, uint8_t lc_bits[], uint32_t C
       {
         //REMUS! Uncomment Line Below if desired
         // strcat (state->call_string[slot], " TXI");
-        fprintf(stderr, "TXI ");
+        dmr_trace("TXI ");
       }
       if ( (fid == 0x10) && (so & 0x10) ) //Motorola FID 0x10 Only
       {
         //REMUS! Uncomment Line Below if desired
         // strcat (state->call_string[slot], " RPT");
-        fprintf(stderr, "RPT "); //Short way of saying the next SF's VC6 will be pre-empted/repeat frames for the TXI backwards channel
+        dmr_trace("RPT "); //Short way of saying the next SF's VC6 will be pre-empted/repeat frames for the TXI backwards channel
       }
       if(so & 0x08)
       {
         //REMUS! Uncomment Line Below if desired
         // strcat (state->call_string[slot], "-BC   ");
-        fprintf(stderr, "Broadcast ");
+        dmr_trace("Broadcast ");
       }
       if(so & 0x04)
       {
         //REMUS! Uncomment Line Below if desired
         // strcat (state->call_string[slot], "-OVCM ");
-        fprintf(stderr, "OVCM ");
+        dmr_trace("OVCM ");
       }
       if(so & 0x03)
       {
@@ -751,48 +752,48 @@ void dmr_flco (dsd_opts * opts, dsd_state * state, uint8_t lc_bits[], uint32_t C
         {
           //REMUS! Uncomment Line Below if desired
           // strcat (state->call_string[slot], "-P1");
-          fprintf(stderr, "Priority 1 ");
+          dmr_trace("Priority 1 ");
         }
         else if((so & 0x03) == 0x02)
         {
           //REMUS! Uncomment Line Below if desired
           // strcat (state->call_string[slot], "-P2");
-          fprintf(stderr, "Priority 2 ");
+          dmr_trace("Priority 2 ");
         }
         else if((so & 0x03) == 0x03)
         {
           //REMUS! Uncomment Line Below if desired
           // strcat (state->call_string[slot], "-P3");
-          fprintf(stderr, "Priority 3 ");
+          dmr_trace("Priority 3 ");
         }
         else /* We should never go here */
         {
           //REMUS! Uncomment Line Below if desired
           // strcat (state->call_string[slot], "  ");
-          fprintf(stderr, "No Priority ");
+          dmr_trace("No Priority ");
         }
       }
     }
 
     //should rework this back into the upper portion
-    if (fid == 0x0A) fprintf (stderr, "Kirisun ");
-    if (fid == 0x68) fprintf (stderr, "Hytera ");
-    if (is_xpt) fprintf (stderr, "XPT ");
+    if (fid == 0x0A) dmr_trace("Kirisun ");
+    if (fid == 0x68) dmr_trace("Hytera ");
+    if (is_xpt) dmr_trace("XPT ");
     if (fid == 0x68 && flco == 0x00)
     {
-      fprintf (stderr, "Group ");
+      dmr_trace("Group ");
       state->gi[slot] = 0;
     }
     if (fid == 0x68 && flco == 0x03)
     {
-      fprintf (stderr, "Private ");
+      dmr_trace("Private ");
       state->gi[slot] = 1;
     }
 
     if (is_kenwood_sc)
-      fprintf(stderr, "Kenwood Scrambler ");
+      dmr_trace("Kenwood Scrambler ");
 
-    fprintf(stderr, "Call ");
+    dmr_trace("Call ");
 
 
     //check Cap+ rest channel info if available and good fec
@@ -800,12 +801,12 @@ void dmr_flco (dsd_opts * opts, dsd_state * state, uint8_t lc_bits[], uint32_t C
     {
       if (restchannel != -1)
       {
-        fprintf (stderr, "%s ", KYEL);
-        fprintf (stderr, "Rest LSN: %d", restchannel);
+        dmr_trace("%s ", KYEL);
+        dmr_trace("Rest LSN: %d", restchannel);
       }
     }
 
-    fprintf (stderr, "%s ", KNRM);
+    dmr_trace("%s ", KNRM);
 
     //group labels
     for (int i = 0; i < state->group_tally; i++)
@@ -813,9 +814,9 @@ void dmr_flco (dsd_opts * opts, dsd_state * state, uint8_t lc_bits[], uint32_t C
       //Remus! Change target to source if you prefer
       if (state->group_array[i].groupNumber == target)
       {
-        fprintf (stderr, "%s", KCYN);
-        fprintf (stderr, "[%s] ", state->group_array[i].groupName);
-        fprintf (stderr, "%s", KNRM);
+        dmr_trace("%s", KCYN);
+        dmr_trace("[%s] ", state->group_array[i].groupName);
+        dmr_trace("%s", KNRM);
       }
     }
 
@@ -825,84 +826,84 @@ void dmr_flco (dsd_opts * opts, dsd_state * state, uint8_t lc_bits[], uint32_t C
 
     if (state->K != 0 && fid == 0x10 && so & 0x40 && slot == 0 && state->payload_algid == 0)
     {
-      fprintf (stderr, "%s", KYEL);
-      fprintf (stderr, "Key %lld ", state->K);
-      fprintf (stderr, "%s ", KNRM);
+      dmr_trace("%s", KYEL);
+      dmr_trace("Key %lld ", state->K);
+      dmr_trace("%s ", KNRM);
     }
 
     if (state->K != 0 && fid == 0x10 && so & 0x40 && slot == 1 && state->payload_algidR == 0)
     {
-      fprintf (stderr, "%s", KYEL);
-      fprintf (stderr, "Key %lld ", state->K);
-      fprintf (stderr, "%s ", KNRM);
+      dmr_trace("%s", KYEL);
+      dmr_trace("Key %lld ", state->K);
+      dmr_trace("%s ", KNRM);
     }
 
     if (state->K1 != 0 && fid == 0x68 && so & 0x40 && slot == 0 && state->payload_algid == 0)
     {
-      if (state->K2 != 0) fprintf (stderr, "\n ");
-      fprintf (stderr, "%s", KYEL);
-      fprintf (stderr, "Key %010llX ", state->K1);
-      if (state->K2 != 0) fprintf (stderr, "%016llX ", state->K2);
-      if (state->K4 != 0) fprintf (stderr, "%016llX %016llX", state->K3, state->K4);
-      fprintf (stderr, "%s ", KNRM);
+      if (state->K2 != 0) dmr_trace("\n ");
+      dmr_trace("%s", KYEL);
+      dmr_trace("Key %010llX ", state->K1);
+      if (state->K2 != 0) dmr_trace("%016llX ", state->K2);
+      if (state->K4 != 0) dmr_trace("%016llX %016llX", state->K3, state->K4);
+      dmr_trace("%s ", KNRM);
     }
 
     if (state->K1 != 0 && fid == 0x68 && so & 0x40 && slot == 1 && state->payload_algidR == 0)
     {
-      if (state->K2 != 0) fprintf (stderr, "\n ");
-      fprintf (stderr, "%s", KYEL);
-      fprintf (stderr, "Key %010llX ", state->K1);
-      if (state->K2 != 0) fprintf (stderr, "%016llX ", state->K2);
-      if (state->K4 != 0) fprintf (stderr, "%016llX %016llX", state->K3, state->K4);
-      fprintf (stderr, "%s ", KNRM);
+      if (state->K2 != 0) dmr_trace("\n ");
+      dmr_trace("%s", KYEL);
+      dmr_trace("Key %010llX ", state->K1);
+      if (state->K2 != 0) dmr_trace("%016llX ", state->K2);
+      if (state->K4 != 0) dmr_trace("%016llX %016llX", state->K3, state->K4);
+      dmr_trace("%s ", KNRM);
     }
 
     if (slot == 0 && state->payload_algid == 0x21 && state->R != 0)
     {
-      fprintf (stderr, "%s", KYEL);
-      fprintf (stderr, "Key %010llX ", state->R);
-      fprintf (stderr, "%s ", KNRM);
+      dmr_trace("%s", KYEL);
+      dmr_trace("Key %010llX ", state->R);
+      dmr_trace("%s ", KNRM);
     }
 
     if (slot == 1 && state->payload_algidR == 0x21 && state->RR != 0)
     {
-      fprintf (stderr, "%s", KYEL);
-      fprintf (stderr, "Key %010llX ", state->RR);
-      fprintf (stderr, "%s ", KNRM);
+      dmr_trace("%s", KYEL);
+      dmr_trace("Key %010llX ", state->RR);
+      dmr_trace("%s ", KNRM);
     }
 
     if (slot == 0 && state->payload_algid == 0x02 && state->R != 0)
     {
-      fprintf (stderr, "%s", KYEL);
-      fprintf (stderr, "Key: %010llX ", state->R);
-      fprintf (stderr, "%s ", KNRM);
+      dmr_trace("%s", KYEL);
+      dmr_trace("Key: %010llX ", state->R);
+      dmr_trace("%s ", KNRM);
     }
 
     if (slot == 1 && state->payload_algidR == 0x02 && state->RR != 0)
     {
-      fprintf (stderr, "%s", KYEL);
-      fprintf (stderr, "Key: %010llX ", state->RR);
-      fprintf (stderr, "%s ", KNRM);
+      dmr_trace("%s", KYEL);
+      dmr_trace("Key: %010llX ", state->RR);
+      dmr_trace("%s ", KNRM);
     }
 
     if (slot == 0 && (state->payload_algid == 0x25 || state->payload_algid == 0x24) && state->aes_key_loaded[0] == 1)
     {
-      fprintf (stderr, "\n ");
-      fprintf (stderr, "%s", KYEL);
-      fprintf (stderr, "Key: %016llX %016llX ", state->A1[0], state->A2[0]);
+      dmr_trace("\n ");
+      dmr_trace("%s", KYEL);
+      dmr_trace("Key: %016llX %016llX ", state->A1[0], state->A2[0]);
       if (state->payload_algid == 0x25)
-        fprintf (stderr, "%016llX %016llX", state->A3[0], state->A4[0]);
-      fprintf (stderr, "%s ", KNRM);
+        dmr_trace("%016llX %016llX", state->A3[0], state->A4[0]);
+      dmr_trace("%s ", KNRM);
     }
 
     if (slot == 1 && (state->payload_algidR == 0x25 || state->payload_algidR == 0x24) && state->aes_key_loaded[1] == 1)
     {
-      fprintf (stderr, "\n ");
-      fprintf (stderr, "%s", KYEL);
-      fprintf (stderr, "Key: %016llX %016llX ", state->A1[1], state->A2[1]);
+      dmr_trace("\n ");
+      dmr_trace("%s", KYEL);
+      dmr_trace("Key: %016llX %016llX ", state->A1[1], state->A2[1]);
       if (state->payload_algidR == 0x25)
-        fprintf (stderr, "%016llX %016llX", state->A3[1], state->A4[1]);
-      fprintf (stderr, "%s ", KNRM);
+        dmr_trace("%016llX %016llX", state->A3[1], state->A4[1]);
+      dmr_trace("%s ", KNRM);
     }
 
   }
@@ -914,17 +915,17 @@ void dmr_flco (dsd_opts * opts, dsd_state * state, uint8_t lc_bits[], uint32_t C
 
   if (unk == 1 || pf == 1)
   {
-    fprintf(stderr, " FLCO=0x%02X FID=0x%02X ", flco, fid);
-    fprintf (stderr, "%s", KNRM);
+    dmr_trace(" FLCO=0x%02X FID=0x%02X ", flco, fid);
+    dmr_trace("%s", KNRM);
   }
 
   if(*IrrecoverableErrors != 0)
   {
-    if (type != 3) fprintf (stderr, "\n");
-    fprintf (stderr, "%s", KRED);
-    fprintf (stderr, " SLOT %d", state->currentslot+1);
-    fprintf (stderr, " FLCO FEC ERR ");
-    fprintf (stderr, "%s", KNRM);
+    if (type != 3) dmr_trace("\n");
+    dmr_trace("%s", KRED);
+    dmr_trace(" SLOT %d", state->currentslot+1);
+    dmr_trace(" FLCO FEC ERR ");
+    dmr_trace("%s", KNRM);
   }
 
 
@@ -1088,14 +1089,14 @@ uint8_t dmr_cach (dsd_opts * opts, dsd_state * state, uint8_t cach_bits[25])
       //this line break issue is wracking on my OCD for clean line breaks
       if (opts->payload == 1 && state->dmrburstL == 16 && state->currentslot == 0) ; //no line break if current slot is voice with payload enabled
       else if (opts->payload == 1 && state->dmrburstR == 16 && state->currentslot == 1) ; //no line break if current slot is voice with payload enabled
-      else fprintf (stderr, "\n");
-      fprintf (stderr, "%s", KRED);
-      fprintf (stderr, " SLCO CRC ERR");
-      fprintf (stderr, "%s", KNRM);
+      else dmr_trace("\n");
+      dmr_trace("%s", KRED);
+      dmr_trace(" SLCO CRC ERR");
+      dmr_trace("%s", KNRM);
       if (opts->payload == 1 && state->dmrburstL == 16 && state->currentslot == 0) //if current slot is voice with payload enabled
-        fprintf (stderr, "\n");
+        dmr_trace("\n");
       else if (opts->payload == 1 && state->dmrburstR == 16 && state->currentslot == 1) //if current slot is voice with payload enabled
-        fprintf (stderr, "\n");
+        dmr_trace("\n");
     }
 
   }
@@ -1228,15 +1229,15 @@ void dmr_slco (dsd_opts * opts, dsd_state * state, uint8_t slco_bits[])
   uint8_t xpt_hash = (uint8_t)ConvertBitIntoBytes(&slco_bits[20], 8); //priority TG hash
 
   //initial line break
-  fprintf (stderr, "\n");
-  fprintf (stderr, "%s", KYEL);
+  dmr_trace("\n");
+  dmr_trace("%s", KYEL);
 
   if (slco == 0x2) //C_SYS_Parms
   {
     uint16_t syscode = (uint16_t)ConvertBitIntoBytes(&slco_bits[4], 14);
-    if (n != 0) fprintf (stderr, " SLC_C_SYS_PARMS: %s; Net ID: %d; Site ID: %d.%d; Reg Req: %d; CSC: %d;", model_str, net+1, (site>>n)+1, (site & sub_mask)+1, reg, csc);
-    else fprintf (stderr, " SLC_C_SYS_PARMS: %s; Net ID: %d; Site ID: %d; Reg Req: %d;", model_str, net, site, reg);
-    fprintf (stderr, " SYS: %04X;", syscode); //#192
+    if (n != 0) dmr_trace(" SLC_C_SYS_PARMS: %s; Net ID: %d; Site ID: %d.%d; Reg Req: %d; CSC: %d;", model_str, net+1, (site>>n)+1, (site & sub_mask)+1, reg, csc);
+    else dmr_trace(" SLC_C_SYS_PARMS: %s; Net ID: %d; Site ID: %d; Reg Req: %d;", model_str, net, site, reg);
+    dmr_trace(" SYS: %04X;", syscode); //#192
 
     //add string for ncurses terminal display
     // if (n != 0) sprintf (state->dmr_site_parms, "TIII - %s %d-%d.%d; SYS: %04X; ", model_str, net+1, (site>>n)+1, (site & sub_mask)+1, syscode );
@@ -1255,9 +1256,9 @@ void dmr_slco (dsd_opts * opts, dsd_state * state, uint8_t slco_bits[])
   else if (slco == 0x3) //P_SYS_Parms
   {
     uint16_t syscode = (uint16_t)ConvertBitIntoBytes(&slco_bits[4], 14);
-    if (n != 0) fprintf (stderr, " SLC_P_SYS_PARMS: %s; Net ID: %d; Site ID: %d.%d; Comp CC: %d;", model_str, net+1, (site>>n)+1, (site & sub_mask)+1, reg);
-    else fprintf (stderr, " SLC_P_SYS_PARMS: %s; Net ID: %d; Site ID: %d;", model_str, net, site);
-    fprintf (stderr, " SYS: %04X;", syscode); //#192
+    if (n != 0) dmr_trace(" SLC_P_SYS_PARMS: %s; Net ID: %d; Site ID: %d.%d; Comp CC: %d;", model_str, net+1, (site>>n)+1, (site & sub_mask)+1, reg);
+    else dmr_trace(" SLC_P_SYS_PARMS: %s; Net ID: %d; Site ID: %d;", model_str, net, site);
+    dmr_trace(" SYS: %04X;", syscode); //#192
 
     //add string for ncurses terminal display
     // if (n != 0) sprintf (state->dmr_site_parms, "TIII - %s %d-%d.%d; SYS: %04X; ", model_str, net+1, (site>>n)+1, (site & sub_mask)+1, syscode );
@@ -1266,22 +1267,22 @@ void dmr_slco (dsd_opts * opts, dsd_state * state, uint8_t slco_bits[])
     else sprintf (state->dmr_site_parms, "TIII %s:%d-%d;%04X; ", model_str, net, site, syscode);
   }
   else if (slco == 0x0) //null
-    fprintf (stderr, " SLCO NULL ");
+    dmr_trace(" SLCO NULL ");
   else if (slco == 0x1)
   {
-    fprintf (stderr, " Activity Update"); //102 361-2 7.1.3.2
-    fprintf (stderr, " TS1: %s; Hash: %d;", ts1_str, ts1_hash);
-    fprintf (stderr, " TS2: %s; Hash: %d;", ts2_str, ts2_hash);
+    dmr_trace(" Activity Update"); //102 361-2 7.1.3.2
+    dmr_trace(" TS1: %s; Hash: %d;", ts1_str, ts1_hash);
+    dmr_trace(" TS2: %s; Hash: %d;", ts2_str, ts2_hash);
   }
   else if (slco == 0x9)
   {
-    fprintf (stderr, " SLCO Connect Plus Traffic Channel - Net ID: %d Site ID: %d", con_netid, con_siteid);
+    dmr_trace(" SLCO Connect Plus Traffic Channel - Net ID: %d Site ID: %d", con_netid, con_siteid);
     sprintf (state->dmr_site_parms, "%d-%d ", con_netid, con_siteid);
   }
 
   else if (slco == 0xA)
   {
-    fprintf (stderr, " SLCO Connect Plus Control Channel - Net ID: %d Site ID: %d", con_netid, con_siteid);
+    dmr_trace(" SLCO Connect Plus Control Channel - Net ID: %d Site ID: %d", con_netid, con_siteid);
     sprintf (state->dmr_site_parms, "%d-%d ", con_netid, con_siteid);
 
     //if using rigctl we can set an unknown cc frequency by polling rigctl for the current frequency
@@ -1307,13 +1308,13 @@ void dmr_slco (dsd_opts * opts, dsd_state * state, uint8_t slco_bits[])
   else if (slco == 0x5)
   {
     uint32_t unk = (uint32_t)ConvertBitIntoBytes(&slco_bits[4], 24);
-    fprintf (stderr, " SLCO Caltta: %06X;", unk);
+    dmr_trace(" SLCO Caltta: %06X;", unk);
   }
 
   else if (slco == 0xE)
   {
     uint32_t update_tgt = (uint32_t)ConvertBitIntoBytes(&slco_bits[4], 24);
-    fprintf (stderr, " SLCO Capacity Max Activity Update; TGT: %d;", update_tgt);
+    dmr_trace(" SLCO Capacity Max Activity Update; TGT: %d;", update_tgt);
 
     //TODO: Set this here, or not
     opts->dmr_dmrla_is_set = 1;
@@ -1325,7 +1326,7 @@ void dmr_slco (dsd_opts * opts, dsd_state * state, uint8_t slco_bits[])
 
     if (fid == 0x10) //small chance this could trigger on Capacity Max if it also carries and has a LPCN 0x10X value
     {
-      fprintf (stderr, " SLCO Capacity Plus Site: %d - Rest LSN: %d - RS: %02X", capsite, restchannel, cap_reserved);
+      dmr_trace(" SLCO Capacity Plus Site: %d - Rest LSN: %d - RS: %02X", capsite, restchannel, cap_reserved);
 
       //extra handling for TG hold while trunking enabled
       if (state->tg_hold != 0 && opts->p25_trunk == 1) //logic seems to be fixed now for new rest lsn logic and other considerations
@@ -1394,9 +1395,9 @@ void dmr_slco (dsd_opts * opts, dsd_state * state, uint8_t slco_bits[])
       uint16_t capmax_channel = (uint16_t)ConvertBitIntoBytes(&slco_bits[4], 12);
       uint8_t capmax_slot = slco_bits[16] + 1;
       uint16_t capmax_other = (uint16_t)ConvertBitIntoBytes(&slco_bits[17], 11);
-      fprintf (stderr, " SLCO Capacity Max Activity Update LPCN: %d; Slot: %d; ", capmax_channel, capmax_slot);
+      dmr_trace(" SLCO Capacity Max Activity Update LPCN: %d; Slot: %d; ", capmax_channel, capmax_slot);
       if (capmax_other != 0)
-        fprintf (stderr, " ??: %d;", capmax_other);
+        dmr_trace(" ??: %d;", capmax_other);
 
       //TODO: Set this here, or not
       opts->dmr_dmrla_is_set = 1;
@@ -1407,7 +1408,7 @@ void dmr_slco (dsd_opts * opts, dsd_state * state, uint8_t slco_bits[])
   else if (slco == 0x08)
   {
     //The Priority Repeater and Priority Hash values stem from SDRTrunk, but I've never seen these values not be zeroes
-    fprintf (stderr, " SLCO Hytera XPT - Free LCN %d - PRI LCN %d - PRI HASH: %02X", xpt_free, xpt_pri, xpt_hash);
+    dmr_trace(" SLCO Hytera XPT - Free LCN %d - PRI LCN %d - PRI HASH: %02X", xpt_free, xpt_pri, xpt_hash);
     //NOTE: on really busy systems, this free repeater assignment can lag due to the 4 TS requirment to get SLC
     // fprintf (stderr, " SLCO Hytera XPT - Free LCN %d ", xpt_free);
     sprintf (state->dmr_branding_sub, "XPT ");
@@ -1470,18 +1471,18 @@ void dmr_slco (dsd_opts * opts, dsd_state * state, uint8_t slco_bits[])
     }
   }
 
-  else fprintf (stderr, " SLCO Unknown - %d ", slco);
+  else dmr_trace(" SLCO Unknown - %d ", slco);
 
   if (opts->payload == 1 && slco != 0) //if not SLCO NULL
   {
-    fprintf (stderr, "\n SLCO Completed Block ");
+    dmr_trace("\n SLCO Completed Block ");
     for (i = 0; i < 5; i++)
     {
-      fprintf (stderr, "[%02X]", slco_bytes[i]);
+      dmr_trace("[%02X]", slco_bytes[i]);
     }
-    fprintf (stderr, "\n"); //if its a voice frame, we need the line break
+    dmr_trace("\n"); //if its a voice frame, we need the line break
   }
 
-  fprintf (stderr, "%s", KNRM);
+  dmr_trace("%s", KNRM);
 
 }

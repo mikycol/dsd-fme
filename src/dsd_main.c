@@ -18,6 +18,8 @@
  #define _MAIN
 
  #include "dsd.h"
+#include "dmr_log.h"
+enum dmr_log_mode dmr_logging = DMR_FULL;
  #include "p25p1_const.h"
  #include "x2tdma_const.h"
  #include "dstar_const.h"
@@ -1937,6 +1939,9 @@
  main (int argc, char **argv)
  {
    int c;
+   dmr_logging = dmr_log_parse(getenv("DSD_LOG_MODE"));
+   if (dmr_logging != DMR_FULL)
+     fprintf(stderr, "DMR logging: %s\n", dmr_logging == DMR_NORMAL ? "normal" : "quiet");
    //optarg and optind already defined when using Cygwin, no need to do so again
    #ifdef __CYGWIN__
    #else
