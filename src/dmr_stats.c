@@ -1,4 +1,7 @@
 #include "dmr_stats.h"
+#ifdef USE_RTLSDR
+#include "rtl_telemetry.h"
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -22,6 +25,9 @@ static int64_t monotonic_ms(void)
 
 void dmr_stats_init(const char *value)
 {
+#ifdef USE_RTLSDR
+  rtl_telemetry_enable(0);
+#endif
   interval = 0;
   count = (struct counts){0};
   locked = pending = 0;
@@ -36,7 +42,15 @@ void dmr_stats_init(const char *value)
   if (start_ms < 0) {
     interval = 0;
     fprintf(stderr,"WARNING: monotonic clock unavailable, statistics off\n");
-  } else fprintf(stderr,"DMR stats: interval=%us\n",interval);
+  } else {
+    fprintf(stderr,"DMR stats: interval=%us\n",interval);
+#ifdef USE_RTLSDR
+    const char *telemetry=getenv("DSD_RTL_TELEMETRY");
+    if (telemetry && !strcmp(telemetry,"1")) rtl_telemetry_enable(1);
+    else if (telemetry && strcmp(telemetry,"0"))
+      fprintf(stderr,"WARNING: invalid DSD_RTL_TELEMETRY (0 or 1), telemetry off\n");
+#endif
+  }
 }
 
 static void report(int final)
@@ -46,10 +60,14 @@ static void report(int final)
   if (now < start_ms) return;
   int64_t elapsed = now-start_ms;
   if (!final && elapsed < 1000LL*interval) return;
+  char rtl[512]="";
+#ifdef USE_RTLSDR
+  rtl_telemetry_report(rtl,sizeof rtl);
+#endif
   fprintf(stderr,"DMR_STATS partial=%d elapsed_ms=%lld sync=%llu data_sync=%llu sync_err=%llu "
-          "fec_err=%llu crc_err=%llu no_sync=%llu lrrp=%llu positions=%llu\n",
+          "fec_err=%llu crc_err=%llu no_sync=%llu lrrp=%llu positions=%llu%s\n",
           final,(long long)elapsed,count.sync,count.data,count.bad,count.fec,
-          count.crc,count.lost,count.lrrp,count.positions);
+          count.crc,count.lost,count.lrrp,count.positions,rtl);
   count = (struct counts){0};
   pending = 0; // lock persists across intervals
   start_ms = now;

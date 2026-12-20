@@ -34,4 +34,26 @@ the observed interval. partial=1 denotes a final report at orderly shutdown.
   subset passing the TSV coordinate condition, independent of file I/O.
 
 Counters reset each interval. They are not counts of raw console lines,
-file appends, unique devices or missed transmissions. No AFC or IQ metrics.
+file appends, unique devices or missed transmissions.
+
+## Optional experimental RTL telemetry
+
+Set DSD_RTL_TELEMETRY=1 and DSD_STATS_INTERVAL=60. Default off.
+DMR_STATS keeps its existing fields and appends:
+
+- afc_enabled, afc_samples (complete estimates), accepted, rejected and
+  afc_changes (actual changes of the correction, not just accepted estimates).
+- last_offset_hz is the most recent pre-correction centroid, even if rejected.
+  Check last_accepted before interpreting it. correction_hz is the applied
+  digital correction at the last estimate, not a tuner PPM setting.
+- excess_dbfs is mean noise-subtracted spectral power across estimates in
+  +/-24 kHz before channel filtering. Average in linear units, then convert
+  to dBFS. Includes other signals in the span. Not calibrated RSSI.
+  No excess gives na. These last-estimate and power fields are omitted
+  entirely when afc_samples=0 (including AFC off).
+- iq_drops_total (input blocks) and pcm_drops_total (output samples) are
+  cumulative since the RTL stream opened, including software queue resets.
+  They cannot detect all USB or RF losses.
+
+No additional FFT, thread or logging pipe. The existing demodulator and
+decoder share a short lock only to update/copy the measurement window.

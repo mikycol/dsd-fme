@@ -35,6 +35,8 @@
 #include <utility>
 #include "rtl_experimental_dsp.h"
 #include "rtl_spectrum_diagnostics.h"
+#include "rtl_telemetry.h"
+#include "rtl_telemetry.hpp"
 #include <rtl-sdr.h>
 #include "dsd.h"
 
@@ -167,12 +169,28 @@ static rtl_dsp::SpectrumDiagnostics spectrum;
 static bool experimental_afc=false;
 static rtl_dsp::AfcControl afc;
 
+static rtl_dsp::Telemetry rtl_metrics;
+
+extern "C" void rtl_telemetry_enable(int enabled)
+{
+  rtl_metrics.enable(enabled && experimental_dsp);
+}
+
+extern "C" void rtl_telemetry_report(char *out, size_t capacity)
+{
+  rtl_metrics.report(out,capacity,experimental_afc,dropped_blocks.load(),output_drops.load());
+}
+
 static void update_experimental_afc()
 {
-  const auto m=spectrum.take_center_estimate(rtl_dsp::input_rate,8000.0);
+  const bool measure=rtl_metrics.enabled();
+  double power=0;
+  const auto m=spectrum.take_center_estimate(rtl_dsp::input_rate,8000.0,measure?&power:nullptr);
   if(!m.windows) return;
+  const double before=afc.correction();
   afc.update(m);
   experimental_rx.set_frequency_correction(afc.correction());
+  if(measure) rtl_metrics.observe(m.hz,m.accepted,before,afc.correction(),power);
 }
 
 static void reset_demod_history(struct demod_state *d)

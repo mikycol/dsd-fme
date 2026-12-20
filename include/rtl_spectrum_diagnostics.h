@@ -94,7 +94,7 @@ public:
   // Noise-subtracted spectral centroid, not the strongest FFT bin.
   // Search only near the already selected laboratory channel. A single
   // unrelated signal inside this interval cannot be identified by power alone.
-  CenterEstimate take_center_estimate(double sample_rate,double max_offset_hz) {
+  CenterEstimate take_center_estimate(double sample_rate,double max_offset_hz, double *excess_power=nullptr) {
     CenterEstimate m;
     if(windows<8) return m;
     m.windows=windows;
@@ -118,6 +118,7 @@ public:
       const double excess=std::max(0.0,power[i]/windows-3*floor);
       sum+=excess; weighted+=hz*excess;
     }
+    if(excess_power) *excess_power=sum;
     if(sum>0) {
       m.hz=weighted/sum;
       m.snr_db=10*std::log10(sum/(floor*n));
