@@ -168,6 +168,7 @@ static rtl_dsp::PcmOutput experimental_pcm;
 static rtl_dsp::SpectrumDiagnostics spectrum;
 static bool experimental_afc=false;
 static rtl_dsp::AfcControl afc;
+static rtl_dsp::AfcConfig afc_config;
 
 static rtl_dsp::Telemetry rtl_metrics;
 
@@ -185,12 +186,12 @@ static void update_experimental_afc()
 {
   const bool measure=rtl_metrics.enabled();
   double power=0;
-  const auto m=spectrum.take_center_estimate(rtl_dsp::input_rate,8000.0,measure?&power:nullptr);
+  const auto m=spectrum.take_center_estimate(rtl_dsp::input_rate,afc_config,measure?&power:nullptr);
   if(!m.windows) return;
   const double before=afc.correction();
   const bool stable=afc.update(m);
   experimental_rx.set_frequency_correction(afc.correction());
-  if(measure) rtl_metrics.observe(m,stable,before,afc.correction(),power);
+  if(measure) rtl_metrics.observe(m,stable,before,afc.correction(),power,afc_config);
 }
 
 static void reset_demod_history(struct demod_state *d)
@@ -1181,6 +1182,12 @@ void open_rtlsdr_stream(dsd_opts *opts)
     } else experimental_width=12500;
     rtl_bandwidth=rtl_dsp::output_rate;
     experimental_rx.configure(experimental_width);
+    if(experimental_afc) {
+      afc_config=rtl_dsp::AfcConfig{};
+      if(!afc_config.load()) exit(1);
+      fprintf(stderr,"RTL AFC thresholds: min_snr_db=%g min_concentration=%g max_offset_hz=%g\n",
+              afc_config.min_snr_db,afc_config.min_concentration,afc_config.max_offset_hz);
+    }
     fprintf(stderr,"RTL AFC: %s (digital correction only)\n",experimental_afc?"enabled":"disabled");
     fprintf(stderr,"RTL DSP: experimental; IQ filter width %d Hz; direct 48000 S/s output; floating-point FM/DC before PCM\n",experimental_width);
   } else fprintf(stderr,"RTL DSP: legacy; input BW %d Hz\n",rtl_bandwidth);

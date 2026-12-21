@@ -17,6 +17,7 @@ class Telemetry {
   struct Window {
     unsigned offset_fail=0, snr_fail=0, concentration_fail=0, no_power=0, unstable=0;
     double snr_sum=0, snr_min=0, snr_max=0, concentration_sum=0;
+    unsigned would_accept[4]={};
     unsigned samples=0, accepted=0, changed=0;
     double offset=0, correction=0, power_sum=0;
     bool last_valid=false, last_accepted=false;
@@ -36,7 +37,8 @@ public:
     std::lock_guard<std::mutex> lock(guard);
     have_change=false;
   }
-  void observe(const CenterEstimate &m, bool stable, double before, double after, double power) {
+  void observe(const CenterEstimate &m, bool stable, double before, double after, double power,
+               const AfcConfig &cfg=AfcConfig{}) {
     std::lock_guard<std::mutex> lock(guard);
     if(!enabled()) return;
     ++current.samples;
@@ -56,6 +58,8 @@ public:
       case Gate::Pass: break;
     }
     if(m.gate!=Gate::NoPower) {
+      for(unsigned i=0;i<4;++i)
+        current.would_accept[i]+=m.evaluate(cfg,3.0+i)==Gate::Pass;
       if(current.samples-current.no_power==1) current.snr_min=current.snr_max=m.snr_db;
       current.snr_min=std::min(current.snr_min,m.snr_db);
       current.snr_max=std::max(current.snr_max,m.snr_db);
@@ -101,10 +105,13 @@ public:
       " afc_enabled=%d afc_samples=%u accepted=%u rejected=%u afc_changes=%u%s"
       " iq_drops_total=%llu pcm_drops_total=%llu"
       " afc_reject_offset=%u afc_reject_snr=%u afc_reject_concentration=%u"
-      " afc_reject_no_power=%u afc_unstable=%u %s afc_age_sec=%s",
+      " afc_reject_no_power=%u afc_unstable=%u %s afc_age_sec=%s"
+      " afc_would_accept_3db=%u afc_would_accept_4db=%u"
+      " afc_would_accept_5db=%u afc_would_accept_6db=%u",
       int(afc),w.samples,w.accepted,w.samples-w.accepted,w.changed,values,
       (unsigned long long)iq,(unsigned long long)pcm,
-      w.offset_fail,w.snr_fail,w.concentration_fail,w.no_power,w.unstable,quality,age_text);
+      w.offset_fail,w.snr_fail,w.concentration_fail,w.no_power,w.unstable,quality,age_text,
+      w.would_accept[0],w.would_accept[1],w.would_accept[2],w.would_accept[3]);
   }
 };
 }

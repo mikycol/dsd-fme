@@ -73,3 +73,22 @@ estimates, including rejected ones. Means are arithmetic in the printed
 units. Values are na without such estimates. afc_age_sec is whole monotonic
 seconds since the last actual correction change across reporting intervals.
 It is na before the first change, after an AFC reset or when disabled.
+
+### Experimental AFC thresholds
+
+With DSD_RTL_AFC=1 the startup log prints effective thresholds. Omit
+variables to keep the previous behavior. Invalid values stop startup.
+
+| Environment variable | Default | Inclusive range |
+| --- | ---: | ---: |
+| DSD_RTL_AFC_MIN_SNR_DB | 6 | -100 to 100 dB |
+| DSD_RTL_AFC_MIN_CONCENTRATION | 0.90 | 0 to 1 |
+| DSD_RTL_AFC_MAX_OFFSET_HZ | 8000 | 0 to 24000 Hz |
+
+For a first trial change only DSD_RTL_AFC_MIN_SNR_DB to 4.0.
+The interval counters afc_would_accept_3db through afc_would_accept_6db
+use the same powered measurements and configured offset and concentration
+limits. Only the SNR threshold varies. Counts should decrease or stay equal
+as the threshold rises. The counter matching the configured SNR equals
+accepted. These counts precede the stability check and do not simulate
+correction changes or successful packet decoding. No extra FFT is used.

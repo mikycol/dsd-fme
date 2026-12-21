@@ -53,20 +53,47 @@ int main() {
   assert(strstr(out,"last_offset_hz=na") && strstr(out,"excess_dbfs=na"));
   assert(strstr(out,"afc_reject_no_power=1") && strstr(out,"snr_avg_db=na") && strstr(out,"afc_age_sec=na"));
   CenterEstimate e;
-  e.hz=-8000; e.snr_db=6; e.concentration=.90; e.classify(8000);
+  e.hz=-8000; e.snr_db=6; e.concentration=.90; e.classify(AfcConfig{});
   assert(e.accepted);
   metrics.observe(e,true,1,1,1);
-  e.concentration=.80; e.classify(8000);
+  e.concentration=.80; e.classify(AfcConfig{});
   metrics.observe(e,false,1,1,1);
-  e.snr_db=4; e.classify(8000);
+  e.snr_db=4; e.classify(AfcConfig{});
   metrics.observe(e,false,1,1,1);
-  e.hz=8001; e.classify(8000);
+  e.hz=8001; e.classify(AfcConfig{});
   metrics.observe(e,false,1,1,1);
   metrics.report(out,sizeof out,true,0,0);
   assert(strstr(out,"accepted=1 rejected=3 afc_changes=0"));
   assert(strstr(out,"afc_reject_offset=1 afc_reject_snr=1 afc_reject_concentration=1"));
   assert(strstr(out,"afc_reject_no_power=0 afc_unstable=0"));
   assert(strstr(out,"snr_avg_db=5.00 snr_min_db=4.00 snr_max_db=6.00 concentration_avg=0.8250"));
+  assert(strstr(out,"afc_would_accept_6db=1"));
+  AfcConfig cfg;
+  setenv("DSD_RTL_AFC_MIN_SNR_DB","4.0",1);
+  setenv("DSD_RTL_AFC_MIN_CONCENTRATION","0.95",1);
+  setenv("DSD_RTL_AFC_MAX_OFFSET_HZ","7500",1);
+  assert(cfg.load() && cfg.min_snr_db==4 && cfg.min_concentration==.95 && cfg.max_offset_hz==7500);
+  e.hz=-7500; e.concentration=.95;
+  for(double snr : {2.99,3.,4.,5.,6.}) {
+    e.snr_db=snr;
+    e.classify(cfg);
+    assert(e.accepted==(snr>=4));
+    metrics.observe(e,false,0,0,1,cfg);
+  }
+  e.hz=7501; e.classify(cfg);
+  metrics.observe(e,false,0,0,1,cfg);
+  e.hz=0; e.concentration=.94; e.classify(cfg);
+  metrics.observe(e,false,0,0,1,cfg);
+  metrics.observe(CenterEstimate{},false,0,0,0,cfg);
+  metrics.report(out,sizeof out,true,0,0);
+  assert(strstr(out,"afc_samples=8 accepted=3 rejected=5"));
+  assert(strstr(out,"afc_would_accept_3db=4 afc_would_accept_4db=3 afc_would_accept_5db=2 afc_would_accept_6db=1"));
+  metrics.report(out,sizeof out,true,0,0);
+  assert(strstr(out,"afc_would_accept_3db=0 afc_would_accept_4db=0 afc_would_accept_5db=0 afc_would_accept_6db=0"));
+  for(const char *bad : {"","nan","inf","4x","1e999","101"}) {
+    setenv("DSD_RTL_AFC_MIN_SNR_DB",bad,1);
+    assert(!cfg.load());
+  }
   std::thread producer([&]{
     for(int i=0;i<10000;i++) metrics.observe(e,false,0,0,1);
   });

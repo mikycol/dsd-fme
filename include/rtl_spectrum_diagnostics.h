@@ -3,6 +3,7 @@
 #define RTL_SPECTRUM_DIAGNOSTICS_H
 #include "rtl_experimental_dsp.h"
 #include <complex>
+#include "rtl_afc_config.h"
 
 namespace rtl_dsp {
 
@@ -11,11 +12,14 @@ struct CenterEstimate {
   enum class Gate { NoPower, Offset, Snr, Concentration, Pass };
   Gate gate=Gate::NoPower;
   bool accepted=false;
-  void classify(double limit) {
-    if(!(std::abs(hz)<=limit)) gate=Gate::Offset;
-    else if(!(snr_db>=6.0)) gate=Gate::Snr;
-    else if(!(concentration>=0.90)) gate=Gate::Concentration;
-    else gate=Gate::Pass;
+  Gate evaluate(const AfcConfig &cfg, double snr_limit) const {
+    if(!(std::abs(hz)<=cfg.max_offset_hz)) return Gate::Offset;
+    if(!(snr_db>=snr_limit)) return Gate::Snr;
+    if(!(concentration>=cfg.min_concentration)) return Gate::Concentration;
+    return Gate::Pass;
+  }
+  void classify(const AfcConfig &cfg) {
+    gate=evaluate(cfg,cfg.min_snr_db);
     accepted=gate==Gate::Pass;
   }
   double hz=0, concentration=0, snr_db=0;
@@ -104,6 +108,11 @@ public:
   // Search only near the already selected laboratory channel. A single
   // unrelated signal inside this interval cannot be identified by power alone.
   CenterEstimate take_center_estimate(double sample_rate,double max_offset_hz, double *excess_power=nullptr) {
+    AfcConfig cfg;
+    cfg.max_offset_hz=max_offset_hz;
+    return take_center_estimate(sample_rate,cfg,excess_power);
+  }
+  CenterEstimate take_center_estimate(double sample_rate,const AfcConfig &cfg,double *excess_power=nullptr) {
     CenterEstimate m;
     if(windows<8) return m;
     m.windows=windows;
@@ -139,7 +148,7 @@ public:
         near+=std::max(0.0,power[i]/windows-3*floor);
       }
       m.concentration=near/sum;
-      m.classify(max_offset_hz);
+      m.classify(cfg);
     }
     reset();
     return m;
