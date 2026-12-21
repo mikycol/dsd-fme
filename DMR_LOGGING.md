@@ -84,6 +84,14 @@ variables to keep the previous behavior. Invalid values stop startup.
 | DSD_RTL_AFC_MIN_SNR_DB | 6 | -100 to 100 dB |
 | DSD_RTL_AFC_MIN_CONCENTRATION | 0.90 | 0 to 1 |
 | DSD_RTL_AFC_MAX_OFFSET_HZ | 8000 | 0 to 24000 Hz |
+| DSD_RTL_AFC_INITIAL_HZ | 0 | minus to plus DSD_RTL_AFC_MAX_OFFSET_HZ |
+
+With experimental AFC enabled, initial_hz seeds both the controller and
+digital mixer before the first block and after a stream discontinuity.
+A positive value removes a positive offset. For example, use 7500 for a
+measured +7.5 kHz offset. Normal tracking then uses absolute estimates.
+The seed does not count as an AFC change or a valid estimate. Hardware
+tuning and PPM are unchanged. Set 0 to restore the previous startup.
 
 For a first trial change only DSD_RTL_AFC_MIN_SNR_DB to 4.0.
 The interval counters afc_would_accept_3db through afc_would_accept_6db

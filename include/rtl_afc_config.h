@@ -7,7 +7,7 @@
 
 namespace rtl_dsp {
 struct AfcConfig {
-  double min_snr_db=6.0, min_concentration=0.90, max_offset_hz=8000.0;
+  double min_snr_db=6.0, min_concentration=0.90, max_offset_hz=8000.0, initial_hz=0.0;
 
   static bool read(const char *name, double &value, double low, double high) {
     const char *raw=std::getenv(name);
@@ -25,7 +25,8 @@ struct AfcConfig {
   bool load() {
     return read("DSD_RTL_AFC_MIN_SNR_DB",min_snr_db,-100,100) &&
            read("DSD_RTL_AFC_MIN_CONCENTRATION",min_concentration,0,1) &&
-           read("DSD_RTL_AFC_MAX_OFFSET_HZ",max_offset_hz,0,24000);
+           read("DSD_RTL_AFC_MAX_OFFSET_HZ",max_offset_hz,0,24000) &&
+           read("DSD_RTL_AFC_INITIAL_HZ",initial_hz,-max_offset_hz,max_offset_hz);
   }
 };
 }

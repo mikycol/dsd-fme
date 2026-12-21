@@ -232,6 +232,32 @@ int main() {
       }
       return spec.take_center_estimate(input_rate,8000);
     };
+    for(int seed : {-7500,0,7500}) {
+      Receiver rx;
+      rx.configure(12500);
+      for(int pass=0;pass<2;++pass) {
+        rx.reset();
+        control.reset(rx,seed);
+        assert(!control.update(CenterEstimate{}) && control.correction()==seed);
+        // Verify the first settled block before any valid AFC estimate.
+        int used=0;
+        for(int k=0;k<input_rate/50;++k) {
+          const double a=2*pi*(seed+648)*k/input_rate;
+          double out;
+          if(rx.push(80*std::cos(a),80*std::sin(a),out) && k>input_rate/100) {
+            assert(std::abs(out*output_rate/131072.0-648)<2);
+            ++used;
+          }
+        }
+        assert(used>400);
+        CenterEstimate next;
+        next.hz=seed+200;
+        next.accepted=true;
+        assert(!control.update(next) && !control.update(next));
+        assert(control.correction()==seed);
+        assert(control.update(next) && control.correction()==next.hz);
+      }
+    }
     for(int offset : {0,-4000,4000}) {
       control.reset();
       for(int window=0;window<8;++window) {

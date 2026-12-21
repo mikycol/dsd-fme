@@ -72,6 +72,16 @@ int main() {
   setenv("DSD_RTL_AFC_MIN_SNR_DB","4.0",1);
   setenv("DSD_RTL_AFC_MIN_CONCENTRATION","0.95",1);
   setenv("DSD_RTL_AFC_MAX_OFFSET_HZ","7500",1);
+  unsetenv("DSD_RTL_AFC_INITIAL_HZ");
+  assert(cfg.load() && cfg.initial_hz==0);
+  for(const char *bad : {"7500.1","-7501","inf","nan","7500hz",""}) {
+    setenv("DSD_RTL_AFC_INITIAL_HZ",bad,1);
+    assert(!cfg.load());
+  }
+  for(const char *value : {"-7500","7500","0"}) {
+    setenv("DSD_RTL_AFC_INITIAL_HZ",value,1);
+    assert(cfg.load() && cfg.initial_hz==std::atof(value));
+  }
   assert(cfg.load() && cfg.min_snr_db==4 && cfg.min_concentration==.95 && cfg.max_offset_hz==7500);
   e.hz=-7500; e.concentration=.95;
   for(double snr : {2.99,3.,4.,5.,6.}) {

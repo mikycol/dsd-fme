@@ -32,6 +32,12 @@ class AfcControl {
   unsigned consistent=0;
 public:
   void reset() { correction_hz=candidate_hz=0; consistent=0; }
+  // Seed the mixer and controller together, without contributing a measurement.
+  void reset(Receiver &rx, double initial_hz) {
+    reset();
+    correction_hz=initial_hz;
+    rx.set_frequency_correction(initial_hz);
+  }
   double correction() const { return correction_hz; }
   bool update(const CenterEstimate &m) {
     if(!m.accepted) { consistent=0; return false; }

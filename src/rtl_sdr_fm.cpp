@@ -182,6 +182,14 @@ extern "C" void rtl_telemetry_report(char *out, size_t capacity)
   rtl_metrics.report(out,capacity,experimental_afc,dropped_blocks.load(),output_drops.load());
 }
 
+static void reset_experimental_afc()
+{
+  spectrum.reset();
+  if(experimental_afc) afc.reset(experimental_rx,afc_config.initial_hz);
+  else afc.reset();
+  rtl_metrics.reset_age();
+}
+
 static void update_experimental_afc()
 {
   const bool measure=rtl_metrics.enabled();
@@ -677,7 +685,7 @@ static void *demod_thread_fn(void *arg)
     pthread_rwlock_wrlock(&d->rw);
     if(block.sequence!=last_sequence+1 || block.generation!=last_generation) {
       reset_demod_history(d);
-      spectrum.reset(); afc.reset(); rtl_metrics.reset_age();
+      reset_experimental_afc();
     }
     last_sequence=block.sequence; last_generation=block.generation;
     memcpy(d->lowpassed,block.iq.data(),block.iq.size()*sizeof(int16_t));
@@ -1185,8 +1193,8 @@ void open_rtlsdr_stream(dsd_opts *opts)
     if(experimental_afc) {
       afc_config=rtl_dsp::AfcConfig{};
       if(!afc_config.load()) exit(1);
-      fprintf(stderr,"RTL AFC thresholds: min_snr_db=%g min_concentration=%g max_offset_hz=%g\n",
-              afc_config.min_snr_db,afc_config.min_concentration,afc_config.max_offset_hz);
+      fprintf(stderr,"RTL AFC thresholds: min_snr_db=%g min_concentration=%g max_offset_hz=%g initial_hz=%g\n",
+              afc_config.min_snr_db,afc_config.min_concentration,afc_config.max_offset_hz,afc_config.initial_hz);
     }
     fprintf(stderr,"RTL AFC: %s (digital correction only)\n",experimental_afc?"enabled":"disabled");
     fprintf(stderr,"RTL DSP: experimental; IQ filter width %d Hz; direct 48000 S/s output; floating-point FM/DC before PCM\n",experimental_width);
@@ -1196,7 +1204,7 @@ void open_rtlsdr_stream(dsd_opts *opts)
   input_sequence=dropped_blocks=output_drops=0;
   generation=0;
   experimental_pcm.reset();
-  spectrum.reset(); afc.reset(); rtl_metrics.reset_age();
+  reset_experimental_afc();
 	volume_multiplier = 1; //moved to external handling to be more dynamic
 
 	//this needs to be initted first, then we set the parameters
