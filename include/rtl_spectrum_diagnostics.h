@@ -8,7 +8,16 @@ namespace rtl_dsp {
 
 struct CenterEstimate {
   uint64_t windows=0;
+  enum class Gate { NoPower, Offset, Snr, Concentration, Pass };
+  Gate gate=Gate::NoPower;
   bool accepted=false;
+  void classify(double limit) {
+    if(!(std::abs(hz)<=limit)) gate=Gate::Offset;
+    else if(!(snr_db>=6.0)) gate=Gate::Snr;
+    else if(!(concentration>=0.90)) gate=Gate::Concentration;
+    else gate=Gate::Pass;
+    accepted=gate==Gate::Pass;
+  }
   double hz=0, concentration=0, snr_db=0;
 };
 
@@ -130,8 +139,7 @@ public:
         near+=std::max(0.0,power[i]/windows-3*floor);
       }
       m.concentration=near/sum;
-      m.accepted=std::abs(m.hz)<=max_offset_hz &&
-                 m.snr_db>=6.0 && m.concentration>=0.90;
+      m.classify(max_offset_hz);
     }
     reset();
     return m;

@@ -9,7 +9,7 @@
 int main() {
   using namespace rtl_dsp;
   Telemetry metrics;
-  char out[512];
+  char out[1024];
   metrics.report(out,sizeof out,true,0,0);
   assert(!out[0]);
   metrics.enable(true);
@@ -34,21 +34,41 @@ int main() {
     assert(m.snr_db==r.snr_db && m.concentration==r.concentration);
     assert(std::abs(p-6400)<5);
     double before=ctrl.correction();
-    ctrl.update(m); ref.update(r);
-    metrics.observe(m.hz,m.accepted,before,ctrl.correction(),p);
+    bool stable=ctrl.update(m); ref.update(r);
+    metrics.observe(m,stable,before,ctrl.correction(),p);
     assert(ctrl.correction()==ref.correction());
   }
   metrics.report(out,sizeof out,true,13,456);
   assert(strstr(out,"afc_samples=5 accepted=4 rejected=1 afc_changes=2"));
   assert(strstr(out,"last_accepted=0 correction_hz=2000.0 excess_dbfs=-7.1"));
   assert(strstr(out,"iq_drops_total=13 pcm_drops_total=456"));
+  assert(strstr(out,"afc_reject_offset=1") && strstr(out,"afc_unstable=2"));
+  metrics.report(out,sizeof out,true,0,0);
+  assert(strstr(out,"afc_age_sec=") && !strstr(out,"afc_age_sec=na"));
   metrics.report(out,sizeof out,false,13,456);
   assert(strstr(out,"afc_enabled=0 afc_samples=0") && !strstr(out,"offset_hz"));
-  metrics.observe(0,false,0,0,0);
+  metrics.reset_age();
+  metrics.observe(CenterEstimate{},false,0,0,0);
   metrics.report(out,sizeof out,true,0,0);
   assert(strstr(out,"last_offset_hz=na") && strstr(out,"excess_dbfs=na"));
+  assert(strstr(out,"afc_reject_no_power=1") && strstr(out,"snr_avg_db=na") && strstr(out,"afc_age_sec=na"));
+  CenterEstimate e;
+  e.hz=-8000; e.snr_db=6; e.concentration=.90; e.classify(8000);
+  assert(e.accepted);
+  metrics.observe(e,true,1,1,1);
+  e.concentration=.80; e.classify(8000);
+  metrics.observe(e,false,1,1,1);
+  e.snr_db=4; e.classify(8000);
+  metrics.observe(e,false,1,1,1);
+  e.hz=8001; e.classify(8000);
+  metrics.observe(e,false,1,1,1);
+  metrics.report(out,sizeof out,true,0,0);
+  assert(strstr(out,"accepted=1 rejected=3 afc_changes=0"));
+  assert(strstr(out,"afc_reject_offset=1 afc_reject_snr=1 afc_reject_concentration=1"));
+  assert(strstr(out,"afc_reject_no_power=0 afc_unstable=0"));
+  assert(strstr(out,"snr_avg_db=5.00 snr_min_db=4.00 snr_max_db=6.00 concentration_avg=0.8250"));
   std::thread producer([&]{
-    for(int i=0;i<10000;i++) metrics.observe(i,i%2,0,0,1);
+    for(int i=0;i<10000;i++) metrics.observe(e,false,0,0,1);
   });
   unsigned total=0;
   for(int i=0;i<=100;i++) {

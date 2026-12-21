@@ -188,9 +188,9 @@ static void update_experimental_afc()
   const auto m=spectrum.take_center_estimate(rtl_dsp::input_rate,8000.0,measure?&power:nullptr);
   if(!m.windows) return;
   const double before=afc.correction();
-  afc.update(m);
+  const bool stable=afc.update(m);
   experimental_rx.set_frequency_correction(afc.correction());
-  if(measure) rtl_metrics.observe(m.hz,m.accepted,before,afc.correction(),power);
+  if(measure) rtl_metrics.observe(m,stable,before,afc.correction(),power);
 }
 
 static void reset_demod_history(struct demod_state *d)
@@ -676,7 +676,7 @@ static void *demod_thread_fn(void *arg)
     pthread_rwlock_wrlock(&d->rw);
     if(block.sequence!=last_sequence+1 || block.generation!=last_generation) {
       reset_demod_history(d);
-      spectrum.reset(); afc.reset();
+      spectrum.reset(); afc.reset(); rtl_metrics.reset_age();
     }
     last_sequence=block.sequence; last_generation=block.generation;
     memcpy(d->lowpassed,block.iq.data(),block.iq.size()*sizeof(int16_t));
@@ -1189,7 +1189,7 @@ void open_rtlsdr_stream(dsd_opts *opts)
   input_sequence=dropped_blocks=output_drops=0;
   generation=0;
   experimental_pcm.reset();
-  spectrum.reset(); afc.reset();
+  spectrum.reset(); afc.reset(); rtl_metrics.reset_age();
 	volume_multiplier = 1; //moved to external handling to be more dynamic
 
 	//this needs to be initted first, then we set the parameters

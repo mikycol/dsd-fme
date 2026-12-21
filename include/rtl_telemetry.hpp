@@ -1,5 +1,7 @@
 #ifndef DSD_RTL_TELEMETRY_HPP
 #define DSD_RTL_TELEMETRY_HPP
+#include "rtl_spectrum_diagnostics.h"
+#include <chrono>
 #include <atomic>
 #include <mutex>
 #include <cmath>
@@ -9,7 +11,12 @@
 namespace rtl_dsp {
 // One producer (demodulator), one consumer (decoder). No I/O under the lock.
 class Telemetry {
+  using Clock=std::chrono::steady_clock;
+  Clock::time_point last_change{};
+  bool have_change=false;
   struct Window {
+    unsigned offset_fail=0, snr_fail=0, concentration_fail=0, no_power=0, unstable=0;
+    double snr_sum=0, snr_min=0, snr_max=0, concentration_sum=0;
     unsigned samples=0, accepted=0, changed=0;
     double offset=0, correction=0, power_sum=0;
     bool last_valid=false, last_accepted=false;
@@ -21,18 +28,43 @@ public:
   void enable(bool on) {
     std::lock_guard<std::mutex> lock(guard);
     current=Window{};
+    have_change=false;
     active.store(on);
   }
   bool enabled() const { return active.load(std::memory_order_relaxed); }
-  void observe(double offset, bool accepted, double before, double after, double power) {
+  void reset_age() {
+    std::lock_guard<std::mutex> lock(guard);
+    have_change=false;
+  }
+  void observe(const CenterEstimate &m, bool stable, double before, double after, double power) {
     std::lock_guard<std::mutex> lock(guard);
     if(!enabled()) return;
     ++current.samples;
-    current.accepted+=accepted;
-    current.changed+=(before!=after);
-    current.offset=offset;
+    current.accepted+=m.accepted;
+    current.unstable+=m.accepted && !stable;
+    if(before!=after) {
+      ++current.changed;
+      last_change=Clock::now();
+      have_change=true;
+    }
+    using Gate=CenterEstimate::Gate;
+    switch(m.gate) {
+      case Gate::Offset: ++current.offset_fail; break;
+      case Gate::Snr: ++current.snr_fail; break;
+      case Gate::Concentration: ++current.concentration_fail; break;
+      case Gate::NoPower: ++current.no_power; break;
+      case Gate::Pass: break;
+    }
+    if(m.gate!=Gate::NoPower) {
+      if(current.samples-current.no_power==1) current.snr_min=current.snr_max=m.snr_db;
+      current.snr_min=std::min(current.snr_min,m.snr_db);
+      current.snr_max=std::max(current.snr_max,m.snr_db);
+      current.snr_sum+=m.snr_db;
+      current.concentration_sum+=m.concentration;
+    }
+    current.offset=m.hz;
     current.last_valid=power>0;
-    current.last_accepted=accepted;
+    current.last_accepted=m.accepted;
     current.correction=after;
     current.power_sum+=power;
   }
@@ -40,13 +72,22 @@ public:
     if(!capacity) return;
     out[0]=0;
     Window w;
+    long long age=-1;
     {
       std::lock_guard<std::mutex> lock(guard);
       if(!enabled()) return;
+      if(have_change && afc)
+        age=std::chrono::duration_cast<std::chrono::seconds>(Clock::now()-last_change).count();
       w=current;
       current=Window{};
     }
-    char values[160]="";
+    char values[160]="", age_text[32]="na";
+    char quality[192]="snr_avg_db=na snr_min_db=na snr_max_db=na concentration_avg=na";
+    if(age>=0) std::snprintf(age_text,sizeof age_text,"%lld",age);
+    const unsigned valid=w.samples-w.no_power;
+    if(valid) std::snprintf(quality,sizeof quality,
+      "snr_avg_db=%.2f snr_min_db=%.2f snr_max_db=%.2f concentration_avg=%.4f",
+      w.snr_sum/valid,w.snr_min,w.snr_max,w.concentration_sum/valid);
     if(w.samples) {
       char hz[32]="na", db[32]="na";
       if(w.last_valid) std::snprintf(hz,sizeof hz,"%.1f",w.offset);
@@ -58,9 +99,12 @@ public:
     }
     std::snprintf(out,capacity,
       " afc_enabled=%d afc_samples=%u accepted=%u rejected=%u afc_changes=%u%s"
-      " iq_drops_total=%llu pcm_drops_total=%llu",
+      " iq_drops_total=%llu pcm_drops_total=%llu"
+      " afc_reject_offset=%u afc_reject_snr=%u afc_reject_concentration=%u"
+      " afc_reject_no_power=%u afc_unstable=%u %s afc_age_sec=%s",
       int(afc),w.samples,w.accepted,w.samples-w.accepted,w.changed,values,
-      (unsigned long long)iq,(unsigned long long)pcm);
+      (unsigned long long)iq,(unsigned long long)pcm,
+      w.offset_fail,w.snr_fail,w.concentration_fail,w.no_power,w.unstable,quality,age_text);
   }
 };
 }

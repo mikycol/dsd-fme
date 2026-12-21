@@ -57,3 +57,19 @@ DMR_STATS keeps its existing fields and appends:
 
 No additional FFT, thread or logging pipe. The existing demodulator and
 decoder share a short lock only to update/copy the measurement window.
+
+### AFC diagnostics in DMR_STATS
+
+Each rejected estimate counts once. afc_reject_no_power means the
+noise subtraction left no measurable excess. Otherwise the first failed
+gate wins, in order afc_reject_offset (absolute offset above 8000 Hz),
+afc_reject_snr (below 6 dB), afc_reject_concentration (below 0.90).
+Their sum equals rejected. afc_unstable counts accepted estimates still
+waiting for three consistent readings, including initial acquisition.
+A stable estimate may leave the correction unchanged.
+
+snr_avg_db, snr_min_db, snr_max_db and concentration_avg use all powered
+estimates, including rejected ones. Means are arithmetic in the printed
+units. Values are na without such estimates. afc_age_sec is whole monotonic
+seconds since the last actual correction change across reporting intervals.
+It is na before the first change, after an AFC reset or when disabled.

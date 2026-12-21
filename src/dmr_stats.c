@@ -60,7 +60,7 @@ static void report(int final)
   if (now < start_ms) return;
   int64_t elapsed = now-start_ms;
   if (!final && elapsed < 1000LL*interval) return;
-  char rtl[512]="";
+  char rtl[1024]="";
 #ifdef USE_RTLSDR
   rtl_telemetry_report(rtl,sizeof rtl);
 #endif
