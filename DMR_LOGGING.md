@@ -159,3 +159,48 @@ These settings describe one installation. Initial offset is receiver specific.
 
 Build 37 does not update stats.json. Check the timestamp before consuming
 a snapshot after rolling back or disabling statistics.
+
+## Optional Linux rotation for -L and -J
+
+The experimental Docker image builds with `-DDSD_FILE_ROTATION=ON`
+(C++17, Linux renameat2, threads and zlib). Runtime rotation is off unless
+explicitly enabled. Pass the following environment to the dsd-fme service:
+
+```dotenv
+DSD_ROTATION_ENABLED=1
+DSD_ROTATION_TIME=00:00
+DSD_ROTATION_COMPRESS=1
+DSD_ARCHIVE_DIR=/data/archive
+DSD_LRRP_RETENTION_DAYS=30
+DSD_LRRP_MAX_SIZE_MB=10
+DSD_EVENTS_RETENTION_DAYS=15
+DSD_EVENTS_MAX_SIZE_MB=20
+DSD_ARCHIVE_MAX_SIZE_MB=500
+```
+
+All values except the enable switch above are the defaults. Use positive
+integers for sizes (MiB) and retention days. Use local HH:MM and set TZ,
+for example Europe/Rome. Invalid settings disable rotation with a diagnostic.
+Use a dedicated absolute archive directory on the same filesystem as both
+outputs, a single decoder per directory and fixed command-line paths.
+Do not run external rotation on these files. Avoid symlinks.
+
+The live scanner checks nonempty files before startup messages and then
+roughly once per second. It rolls at the local boundary or size threshold.
+After restart the last write time determines the initial period. A writer
+finishes its record before rename and recreation. Readers should drain
+the old descriptor and reopen the new inode from offset zero. The active
+path can briefly be missing. There is no copytruncate or archive manifest.
+An offline reader that skips archives can miss positions across rotations.
+
+The maintenance thread compresses closed files outside the writer lock,
+publishing gzip only after a successful close and sync. It retries unfinished
+raw files. Archives are named lrrp/lrrp-YYYYMMDD-NNNNNN.tsv[.gz] and
+events/events-YYYYMMDD-NNNNNN.log[.gz] under the configured directory.
+Those names are reserved for automatic deletion. Every minute and after
+rotation, retention uses file mtime (preserved during compression), then
+the oldest archives across both streams are removed until within budget.
+Active files, temporary compression space and Docker console logs are
+outside the quota. These are polling thresholds, not hard disk quotas.
+Monitor rotation warnings and free space, especially on filesystem errors.
+The atomic stats.json snapshot is unaffected.

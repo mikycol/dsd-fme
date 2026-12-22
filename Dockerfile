@@ -6,6 +6,7 @@ ARG MBELIB_BRANCH=ambe_tones
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
+    zlib1g-dev \
     cmake \
     git \
     ca-certificates \
@@ -38,7 +39,7 @@ WORKDIR /src/dsd-fme
 COPY . .
 
 ARG DSD_BUILD_REVISION
-RUN cmake -DDSD_BUILD_REVISION="$DSD_BUILD_REVISION" -S . -B /tmp/dsd-build \
+RUN cmake -DDSD_FILE_ROTATION=ON -DDSD_BUILD_REVISION="$DSD_BUILD_REVISION" -S . -B /tmp/dsd-build \
         -DCMAKE_BUILD_TYPE=Release \
     && cmake --build /tmp/dsd-build -j "$(nproc)" \
     && cmake --install /tmp/dsd-build
@@ -50,6 +51,7 @@ ARG DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     tzdata \
+    zlib1g \
     libpulse0 \
     libsndfile1 \
     libfftw3-double3 \

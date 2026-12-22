@@ -18,6 +18,7 @@
  #define _MAIN
 
  #include "dsd.h"
+#include "file_rotation.h"
 #include "dmr_stats.h"
 #include "dmr_log.h"
 enum dmr_log_mode dmr_logging = DMR_FULL;
@@ -1745,6 +1746,8 @@ enum dmr_log_mode dmr_logging = DMR_FULL;
  {
    openPulseOutput(opts);
  }
+
+  rotation_start(opts->lrrp_out_file, opts->event_out_file);
 
   //push a DSD-FME started event so users can see what this section does, and also gives users an idea of when context started
   state->event_history_s[0].Event_History_Items[0].color_pair = 4;

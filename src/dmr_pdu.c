@@ -7,6 +7,7 @@
  *-----------------------------------------------------------------------------*/
 
 #include "dsd.h"
+#include "file_rotation.h"
 #include "dmr_stats.h"
 #include "dmr_log.h"
 #include "lrrp_timestamp.h"
@@ -876,7 +877,7 @@ static time_t decode_lrrp_position (dsd_opts * opts, dsd_state * state, uint16_t
 
         //open file by name that is supplied in the ncurses terminal, or cli
         FILE * pFile; //file pointer
-        pFile = have_received ? fopen (opts->lrrp_out_file, "a") : NULL;
+        pFile = have_received ? rotation_open (opts->lrrp_out_file, "a") : NULL;
 
         if (pFile != NULL)
         {
@@ -894,7 +895,7 @@ static time_t decode_lrrp_position (dsd_opts * opts, dsd_state * state, uint16_t
 
           fprintf (pFile, "\n");
           int failed = ferror(pFile);
-          if (fclose(pFile) != 0 || failed)
+          if (rotation_close(pFile) != 0 || failed)
             fprintf(stderr, "\nERROR: LRRP TSV write failed\n");
         }
         else fprintf(stderr, "\nERROR: LRRP TSV open or timestamp failed\n");
@@ -1076,7 +1077,7 @@ void dmr_locn (dsd_opts * opts, dsd_state * state, uint16_t len, uint8_t * DMR_P
 
       //open file by name that is supplied in the ncurses terminal, or cli
       FILE * pFile; //file pointer
-      pFile = have_received ? fopen (opts->lrrp_out_file, "a") : NULL;
+      pFile = have_received ? rotation_open (opts->lrrp_out_file, "a") : NULL;
 
       if (pFile != NULL)
       {
@@ -1092,7 +1093,7 @@ void dmr_locn (dsd_opts * opts, dsd_state * state, uint16_t len, uint8_t * DMR_P
         fprintf (pFile, "%d\t",degrees);
 
         fprintf (pFile, "\n");
-        fclose (pFile);
+        rotation_close (pFile);
       }
     }
 

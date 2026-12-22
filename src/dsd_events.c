@@ -8,6 +8,7 @@
 *-----------------------------------------------------------------------------*/
 
 #include "dsd.h" 
+#include "file_rotation.h"
 #include "git_ver.h"
 #include "synctype.h"
 
@@ -104,7 +105,7 @@ void write_event_to_log_file (dsd_opts * opts, dsd_state * state, uint8_t slot, 
 
   //open log file
   FILE * event_log_file;
-  event_log_file = fopen(opts->event_out_file, "a");
+  event_log_file = rotation_open(opts->event_out_file, "a");
 
   if (event_log_file != NULL)
   {
@@ -125,7 +126,7 @@ void write_event_to_log_file (dsd_opts * opts, dsd_state * state, uint8_t slot, 
 
     //flush and close log file
     int failed = ferror(event_log_file);
-    if (fclose(event_log_file) != 0 || failed)
+    if (rotation_close(event_log_file) != 0 || failed)
       fprintf(stderr, "\nERROR: event log write failed\n");
     else if (current) history->Event_History_Items[0].write = 1;
   }

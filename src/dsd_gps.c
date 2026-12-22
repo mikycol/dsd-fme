@@ -7,6 +7,7 @@
  *-----------------------------------------------------------------------------*/
 
 #include "dsd.h"
+#include "file_rotation.h"
 
 void lip_protocol_decoder (dsd_opts * opts, dsd_state * state, uint8_t * input)
 {
@@ -133,7 +134,7 @@ void lip_protocol_decoder (dsd_opts * opts, dsd_state * state, uint8_t * input)
       char * timestr = getTimeC();
 
       //open file by name that is supplied in the ncurses terminal, or cli
-      pFile = fopen (opts->lrrp_out_file, "a");
+      pFile = rotation_open (opts->lrrp_out_file, "a");
       if (pFile != NULL)
       {
         fprintf (pFile, "%s\t", datestr );
@@ -144,7 +145,7 @@ void lip_protocol_decoder (dsd_opts * opts, dsd_state * state, uint8_t * input)
         fprintf (pFile, "%d\t", vt); //speed in km/h
         fprintf (pFile, "%d\t", dt); //direction of travel
         fprintf (pFile, "\n");
-        fclose (pFile);
+        rotation_close (pFile);
       }
 
       if (timestr != NULL)
@@ -258,7 +259,7 @@ void nmea_iec_61162_1 (dsd_opts * opts, dsd_state * state, uint8_t * input, uint
     if (type == 2)
       a = nmea_cog; //long format only
     //open file by name that is supplied in the ncurses terminal, or cli
-    pFile = fopen (opts->lrrp_out_file, "a");
+    pFile = rotation_open (opts->lrrp_out_file, "a");
     if (pFile != NULL)
     {
       fprintf (pFile, "%s\t", datestr );
@@ -269,7 +270,7 @@ void nmea_iec_61162_1 (dsd_opts * opts, dsd_state * state, uint8_t * input, uint
       fprintf (pFile, "%d\t ", s);
       fprintf (pFile, "%d\t ", a);
       fprintf (pFile, "\n");
-      fclose (pFile);
+      rotation_close (pFile);
     }
 
     if (timestr != NULL)
@@ -425,7 +426,7 @@ void harris_lptt (dsd_opts * opts, dsd_state * state, uint8_t * input, uint32_t 
 
     //open file by name that is supplied in the ncurses terminal, or cli
     FILE * pFile; //file pointer
-    pFile = fopen (opts->lrrp_out_file, "a");
+    pFile = rotation_open (opts->lrrp_out_file, "a");
     if (pFile != NULL)
     {
       fprintf (pFile, "%s\t", datestr );
@@ -436,7 +437,7 @@ void harris_lptt (dsd_opts * opts, dsd_state * state, uint8_t * input, uint32_t 
       fprintf (pFile, "%d\t ", s);
       fprintf (pFile, "%d\t ", a);
       fprintf (pFile, "\n");
-      fclose (pFile);
+      rotation_close (pFile);
     }
 
     if (timestr != NULL)
@@ -557,7 +558,7 @@ void dmr_embedded_gps (dsd_opts * opts, dsd_state * state, uint8_t lc_bits[])
         char * timestr = getTimeC();
 
         //open file by name that is supplied in the ncurses terminal, or cli
-        pFile = fopen (opts->lrrp_out_file, "a");
+        pFile = rotation_open (opts->lrrp_out_file, "a");
         if (pFile != NULL)
         {
           fprintf (pFile, "%s\t", datestr );
@@ -570,7 +571,7 @@ void dmr_embedded_gps (dsd_opts * opts, dsd_state * state, uint8_t lc_bits[])
           fprintf (pFile, "0\t " ); //zero for velocity
           fprintf (pFile, "0\t " ); //zero for azimuth
           fprintf (pFile, "\n");
-          fclose (pFile);
+          rotation_close (pFile);
         }
       }
     }
@@ -670,7 +671,7 @@ void apx_embedded_gps (dsd_opts * opts, dsd_state * state, uint8_t lc_bits[])
         char * timestr = getTimeC();
 
         //open file by name that is supplied in the ncurses terminal, or cli
-        pFile = fopen (opts->lrrp_out_file, "a");
+        pFile = rotation_open (opts->lrrp_out_file, "a");
         if (pFile != NULL)
         {
           fprintf (pFile, "%s\t", datestr );
@@ -681,7 +682,7 @@ void apx_embedded_gps (dsd_opts * opts, dsd_state * state, uint8_t lc_bits[])
           fprintf (pFile, "0\t " ); //zero for velocity
           fprintf (pFile, "0\t " ); //zero for azimuth
           fprintf (pFile, "\n");
-          fclose (pFile);
+          rotation_close (pFile);
         }
 
         if (timestr != NULL)
@@ -814,7 +815,7 @@ void nxdn_gps_report(dsd_opts * opts, dsd_state * state, uint8_t * input, uint32
 
     //open file by name that is supplied in the ncurses terminal, or cli
     FILE * pFile; //file pointer
-    pFile = fopen (opts->lrrp_out_file, "a");
+    pFile = rotation_open (opts->lrrp_out_file, "a");
     if (pFile != NULL)
     {
       fprintf (pFile, "%s\t", datestr );
@@ -825,7 +826,7 @@ void nxdn_gps_report(dsd_opts * opts, dsd_state * state, uint8_t * input, uint32
       fprintf (pFile, "%d\t ", s);
       fprintf (pFile, "%d\t ", a);
       fprintf (pFile, "\n");
-      fclose (pFile);
+      rotation_close (pFile);
     }
 
     if (timestr != NULL)

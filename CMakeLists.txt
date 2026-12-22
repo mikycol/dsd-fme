@@ -155,6 +155,15 @@ include_directories("${PROJECT_SOURCE_DIR}/include")
 ADD_EXECUTABLE(dsd-fme ${SRCS} ${HEADERS})
 TARGET_LINK_LIBRARIES(dsd-fme ${LIBS})
 
+option(DSD_FILE_ROTATION "Enable Linux output file rotation support" OFF)
+if(DSD_FILE_ROTATION)
+    find_package(ZLIB REQUIRED)
+    find_package(Threads REQUIRED)
+    target_compile_definitions(dsd-fme PRIVATE DSD_FILE_ROTATION)
+    set_source_files_properties(src/file_rotation.cpp PROPERTIES COMPILE_FLAGS "-std=c++17")
+    target_link_libraries(dsd-fme ZLIB::ZLIB Threads::Threads)
+endif()
+
 target_compile_options(dsd-fme PRIVATE -Wunused-but-set-variable -Wunused-variable -Wunused-parameter
                        -Wempty-body -Wunused-label $<$<COMPILE_LANGUAGE:C>:-Wpointer-sign>
                        -Wmisleading-indentation -Wparentheses -Wunused-value -Wreturn-type

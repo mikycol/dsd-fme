@@ -39,6 +39,11 @@ jobs:
           /tmp/rtl-telemetry-test
           sh tests/dmr_stats_test.sh
 
+      - name: Test file rotation, gzip, retention and concurrent writers
+        run: |
+          g++ -std=c++17 -DDSD_FILE_ROTATION -O2 -Wall -Wextra -Werror -pthread -Iinclude -Isrc tests/file_rotation_test.cpp -lz -o /tmp/rotation-test
+          /tmp/rotation-test
+
       - name: Build Docker image
         run: |
           docker build \
