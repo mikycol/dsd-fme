@@ -150,3 +150,12 @@ RTL_BW=12, RTL_SQUELCH=0 and RTL_VOLUME=2 into the existing command.
 The tested experimental settings use filter width 12500 Hz, AFC enabled,
 initial offset +7500 Hz, SNR 4 dB, concentration 0.90 and limit 8000 Hz.
 These settings describe one installation. Initial offset is receiver specific.
+
+## Rollback reference for the 24-hour test
+
+- Git commit `f29fd575af6ccb0c07a0321da52e6493e69abf68`
+- Docker tag `experimental-rtl-dsp-20261221-142953`
+- Registry digest `sha256:f0cc76f3fc4ea2fd971b1cb7441e06ab8ecf529e2f9d905c9bb9d70420a73747`
+
+Build 37 does not update stats.json. Check the timestamp before consuming
+a snapshot after rolling back or disabling statistics.

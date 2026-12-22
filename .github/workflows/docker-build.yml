@@ -116,22 +116,3 @@ jobs:
           printf -- '- Tag: experimental-rtl-dsp\n' >> "$GITHUB_STEP_SUMMARY"
           printf -- '- Platform: linux/amd64\n' >> "$GITHUB_STEP_SUMMARY"
           printf -- '- Commit: %s\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
-
-  # One-time immutable rollback reference for the 24-hour test.
-  tag-tested-build:
-    if: github.ref == 'refs/heads/experimental/rtl-dsp' && github.event.before == 'f29fd575af6ccb0c07a0321da52e6493e69abf68'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Record tested build 37 without moving an existing tag
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          repo="repos/$GITHUB_REPOSITORY/git"
-          tag=experimental-rtl-dsp-build37
-          sha=f29fd575af6ccb0c07a0321da52e6493e69abf68
-          if ! gh api "$repo/ref/tags/$tag" --silent 2>/dev/null; then
-            gh api --method POST "$repo/refs" -f ref="refs/tags/$tag" -f sha="$sha"
-          fi
-          test "$(gh api "$repo/ref/tags/$tag" --jq .object.sha)" = "$sha"
