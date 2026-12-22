@@ -174,7 +174,10 @@ static rtl_dsp::Telemetry rtl_metrics;
 
 extern "C" void rtl_telemetry_enable(int enabled)
 {
-  rtl_metrics.enable(enabled && experimental_dsp);
+  const char *compare=getenv("DSD_RTL_AFC_COMPARE");
+  if(enabled && compare && *compare && strcmp(compare,"0") && strcmp(compare,"1"))
+    fprintf(stderr,"WARNING: invalid DSD_RTL_AFC_COMPARE, using 1\n");
+  rtl_metrics.enable(enabled && experimental_dsp, !compare || strcmp(compare,"0")!=0);
 }
 
 extern "C" void rtl_telemetry_report(char *out, size_t capacity)
@@ -848,11 +851,9 @@ int verbose_gain_set(rtlsdr_dev_t *dev, int gain)
 int verbose_ppm_set(rtlsdr_dev_t *dev, int ppm_error)
 {
 	int r;
-	// if (ppm_error == 0) {
-	// 	return 0;}
 	r = rtlsdr_or_tcp_set_freq_correction(dev, ppm_error);
 	if (r < 0) {
-		fprintf (stderr, "WARNING: Failed to set ppm error.\n");
+		fprintf (stderr, "WARNING: cannot set %d ppm (rc=%d)\n", ppm_error, r);
 	} else {
 		fprintf (stderr, "Tuner error set to %i ppm.\n", ppm_error);
 	}
@@ -1285,7 +1286,11 @@ void open_rtlsdr_stream(dsd_opts *opts)
 		// fprintf (stderr, "Setting RTL Nearest Gain to %d. \n", dongle.gain); //seems to be working now
 	}
 
-  verbose_ppm_set(dongle.dev, dongle.ppm_error);
+  // A local device can already have the requested value. TCP has no readback.
+  if (opts->rtltcp_enabled == 1 || rtlsdr_get_freq_correction(dongle.dev) != dongle.ppm_error)
+    verbose_ppm_set(dongle.dev, dongle.ppm_error);
+  else
+    fprintf(stderr,"RTL correction already set to %d ppm.\n",dongle.ppm_error);
 
   /* Reset endpoint before we start reading from it (mandatory) */
 	verbose_reset_buffer(dongle.dev);

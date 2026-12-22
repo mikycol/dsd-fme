@@ -7,6 +7,7 @@
 #include <time.h>
 #include <string.h>
 #include <stdint.h>
+#include "dmr_snapshot.h"
 
 struct counts {
   unsigned long long sync, data, bad, fec, crc, lost, lrrp, positions;
@@ -64,10 +65,19 @@ static void report(int final)
 #ifdef USE_RTLSDR
   rtl_telemetry_report(rtl,sizeof rtl);
 #endif
-  fprintf(stderr,"DMR_STATS partial=%d elapsed_ms=%lld sync=%llu data_sync=%llu sync_err=%llu "
-          "fec_err=%llu crc_err=%llu no_sync=%llu lrrp=%llu positions=%llu%s\n",
+  char metrics[1536];
+  int size=snprintf(metrics,sizeof metrics,"partial=%d elapsed_ms=%lld sync=%llu data_sync=%llu sync_err=%llu "
+          "fec_err=%llu crc_err=%llu no_sync=%llu lrrp=%llu positions=%llu%s",
           final,(long long)elapsed,count.sync,count.data,count.bad,count.fec,
           count.crc,count.lost,count.lrrp,count.positions,rtl);
+  if(size<0 || (size_t)size>=sizeof metrics) {
+    fprintf(stderr,"ERROR: DMR_STATS formatting failed\n");
+  } else {
+    fprintf(stderr,"DMR_STATS %s\n",metrics);
+    const char *path=getenv("DSD_STATS_FILE");
+    if(path && *path && dmr_snapshot(path,metrics))
+      fprintf(stderr,"WARNING: cannot publish DSD_STATS_FILE %s (%s)\n",path,strerror(errno));
+  }
   count = (struct counts){0};
   pending = 0; // lock persists across intervals
   start_ms = now;

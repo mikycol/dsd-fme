@@ -100,3 +100,53 @@ limits. Only the SNR threshold varies. Counts should decrease or stay equal
 as the threshold rises. The counter matching the configured SNR equals
 accepted. These counts precede the stability check and do not simulate
 correction changes or successful packet decoding. No extra FFT is used.
+
+## Docker configuration and latest snapshot
+
+The image banner shows the first 12 characters of the CI commit. A local
+source build without revision metadata falls back to unversioned.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| DSD_RTL_DSP | legacy | Select experimental for the 48 kHz DSP |
+| DSD_RTL_FILTER_HZ | 12500 | Experimental channel width, 4000–24000 Hz |
+| DSD_RTL_AFC | 0 | Enable digital tracking with 1 on experimental DSP |
+| DSD_LOG_MODE | full | full, normal or quiet |
+| DSD_STATS_INTERVAL | 0 | Seconds between reports, 0 disables |
+| DSD_RTL_TELEMETRY | 0 | Append RTL metrics with 1 |
+| DSD_RTL_AFC_COMPARE | 1 | Set 0 to omit all four simulated acceptance counters |
+| DSD_STATS_FILE | unset | Dedicated .json path for the latest snapshot |
+
+For Portainer add the following under environment and set both variables in .env.
+
+```yaml
+DSD_STATS_FILE: "${DSD_STATS_FILE}"
+DSD_RTL_AFC_COMPARE: "${DSD_RTL_AFC_COMPARE}"
+```
+
+```dotenv
+DSD_STATS_FILE=/data/stats.json
+DSD_RTL_AFC_COMPARE=1
+```
+
+Use DSD_STATS_INTERVAL=60 and DSD_RTL_TELEMETRY=1. Use a separate,
+writable directory mount, never a single-file bind mount. The snapshot
+replaces its destination. Never reuse the TSV or event log path. One writer
+per path. Each report, including final partial reports, publishes a sibling
+temporary file followed by atomic rename. Readers must reopen the pathname
+and check freshness. A failed write emits a warning and leaves the previous
+snapshot in place. No history or independent heartbeat is provided.
+
+The JSON object contains timestamp (UTC ISO 8601, end of window) and
+values (numeric DMR_STATS fields with na mapped to null). There are no
+coordinates or radio IDs. noise_floor_dbfs_bin uses the mean linear
+power of the per-estimate median FFT bin within +/-24 kHz, converted to
+dBFS per bin at the existing 8192-point resolution. This is an estimate,
+not calibrated dBm or integrated channel noise. Without estimates it is null.
+
+The deployment uses TZ=Europe/Rome. Compose interpolates DSD_MODE=-ft,
+DSD_OUTPUT=null, RTL_DEVICE=0, RTL_FREQ=460.2125M, RTL_GAIN=19, RTL_PPM=0,
+RTL_BW=12, RTL_SQUELCH=0 and RTL_VOLUME=2 into the existing command.
+The tested experimental settings use filter width 12500 Hz, AFC enabled,
+initial offset +7500 Hz, SNR 4 dB, concentration 0.90 and limit 8000 Hz.
+These settings describe one installation. Initial offset is receiver specific.

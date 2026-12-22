@@ -37,7 +37,8 @@ WORKDIR /src/dsd-fme
 
 COPY . .
 
-RUN cmake -S . -B /tmp/dsd-build \
+ARG DSD_BUILD_REVISION
+RUN cmake -DDSD_BUILD_REVISION="$DSD_BUILD_REVISION" -S . -B /tmp/dsd-build \
         -DCMAKE_BUILD_TYPE=Release \
     && cmake --build /tmp/dsd-build -j "$(nproc)" \
     && cmake --install /tmp/dsd-build

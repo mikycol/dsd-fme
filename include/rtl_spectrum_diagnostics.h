@@ -22,7 +22,7 @@ struct CenterEstimate {
     gate=evaluate(cfg,cfg.min_snr_db);
     accepted=gate==Gate::Pass;
   }
-  double hz=0, concentration=0, snr_db=0;
+  double hz=0, concentration=0, snr_db=0, noise_bin_power=0;
 };
 
 // Require repeated consistent estimates before moving. Reject ambiguous
@@ -134,6 +134,7 @@ public:
     if(n==0) { reset(); return m; }
     std::nth_element(noise_bins.begin(),noise_bins.begin()+n/2,noise_bins.begin()+n);
     const double floor=std::max(noise_bins[n/2],1e-12);
+    m.noise_bin_power=floor;
     double sum=0, weighted=0;
     for(std::size_t i=0;i<bins;++i) {
       const int k=i<bins/2?int(i):int(i)-int(bins);

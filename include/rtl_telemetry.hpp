@@ -17,19 +17,23 @@ class Telemetry {
   struct Window {
     unsigned offset_fail=0, snr_fail=0, concentration_fail=0, no_power=0, unstable=0;
     double snr_sum=0, snr_min=0, snr_max=0, concentration_sum=0;
+    unsigned noise_count=0;
+    double noise_sum=0;
     unsigned would_accept[4]={};
     unsigned samples=0, accepted=0, changed=0;
     double offset=0, correction=0, power_sum=0;
     bool last_valid=false, last_accepted=false;
   };
   Window current;
+  bool compare=true;
   std::mutex guard;
   std::atomic<bool> active{false};
 public:
-  void enable(bool on) {
+  void enable(bool on, bool compare_thresholds=true) {
     std::lock_guard<std::mutex> lock(guard);
     current=Window{};
     have_change=false;
+    compare=compare_thresholds;
     active.store(on);
   }
   bool enabled() const { return active.load(std::memory_order_relaxed); }
@@ -42,6 +46,10 @@ public:
     std::lock_guard<std::mutex> lock(guard);
     if(!enabled()) return;
     ++current.samples;
+    if(m.noise_bin_power>0) {
+      current.noise_sum+=m.noise_bin_power;
+      ++current.noise_count;
+    }
     current.accepted+=m.accepted;
     current.unstable+=m.accepted && !stable;
     if(before!=after) {
@@ -58,7 +66,7 @@ public:
       case Gate::Pass: break;
     }
     if(m.gate!=Gate::NoPower) {
-      for(unsigned i=0;i<4;++i)
+      if(compare) for(unsigned i=0;i<4;++i)
         current.would_accept[i]+=m.evaluate(cfg,3.0+i)==Gate::Pass;
       if(current.samples-current.no_power==1) current.snr_min=current.snr_max=m.snr_db;
       current.snr_min=std::min(current.snr_min,m.snr_db);
@@ -76,12 +84,14 @@ public:
     if(!capacity) return;
     out[0]=0;
     Window w;
+    bool include_comparison;
     long long age=-1;
     {
       std::lock_guard<std::mutex> lock(guard);
       if(!enabled()) return;
       if(have_change && afc)
         age=std::chrono::duration_cast<std::chrono::seconds>(Clock::now()-last_change).count();
+      include_comparison=compare;
       w=current;
       current=Window{};
     }
@@ -101,17 +111,21 @@ public:
         " last_offset_hz=%s last_accepted=%d correction_hz=%.1f excess_dbfs=%s",
         hz,int(w.last_accepted),w.correction,db);
     }
+    char noise[32]="na", comparison[192]="";
+    if(w.noise_count) std::snprintf(noise,sizeof noise,"%.2f",
+      10.0*std::log10(w.noise_sum/(w.noise_count*2.0*128.0*128.0)));
+    if(include_comparison) std::snprintf(comparison,sizeof comparison,
+      " afc_would_accept_3db=%u afc_would_accept_4db=%u"
+      " afc_would_accept_5db=%u afc_would_accept_6db=%u",
+      w.would_accept[0],w.would_accept[1],w.would_accept[2],w.would_accept[3]);
     std::snprintf(out,capacity,
       " afc_enabled=%d afc_samples=%u accepted=%u rejected=%u afc_changes=%u%s"
       " iq_drops_total=%llu pcm_drops_total=%llu"
       " afc_reject_offset=%u afc_reject_snr=%u afc_reject_concentration=%u"
-      " afc_reject_no_power=%u afc_unstable=%u %s afc_age_sec=%s"
-      " afc_would_accept_3db=%u afc_would_accept_4db=%u"
-      " afc_would_accept_5db=%u afc_would_accept_6db=%u",
+      " afc_reject_no_power=%u afc_unstable=%u %s afc_age_sec=%s noise_floor_dbfs_bin=%s%s",
       int(afc),w.samples,w.accepted,w.samples-w.accepted,w.changed,values,
       (unsigned long long)iq,(unsigned long long)pcm,
-      w.offset_fail,w.snr_fail,w.concentration_fail,w.no_power,w.unstable,quality,age_text,
-      w.would_accept[0],w.would_accept[1],w.would_accept[2],w.would_accept[3]);
+      w.offset_fail,w.snr_fail,w.concentration_fail,w.no_power,w.unstable,quality,age_text,noise,comparison);
   }
 };
 }

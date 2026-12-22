@@ -30,6 +30,7 @@ int main() {
     double p=0;
     auto m=a.take_center_estimate(input_rate,8000,&p);
     auto r=b.take_center_estimate(input_rate,8000);
+    assert(m.noise_bin_power>0 && m.noise_bin_power==r.noise_bin_power);
     assert(m.windows==8 && m.accepted==r.accepted && m.hz==r.hz);
     assert(m.snr_db==r.snr_db && m.concentration==r.concentration);
     assert(std::abs(p-6400)<5);
@@ -118,6 +119,14 @@ int main() {
     total+=samples;
   }
   assert(total==10000);
+  metrics.enable(true,false);
+  e.noise_bin_power=32768.0/10000;
+  metrics.observe(e,false,0,0,1);
+  metrics.report(out,sizeof out,true,0,0);
+  assert(strstr(out,"noise_floor_dbfs_bin=-40.00"));
+  assert(!strstr(out,"afc_would_accept_"));
+  metrics.report(out,sizeof out,true,0,0);
+  assert(strstr(out,"noise_floor_dbfs_bin=na"));
   metrics.enable(false);
   metrics.report(out,sizeof out,true,0,0);
   assert(!out[0]);
