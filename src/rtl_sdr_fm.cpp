@@ -675,6 +675,7 @@ static void *demod_thread_fn(void *arg)
   auto *d=static_cast<demod_state*>(arg);
   auto *o=d->output_target;
   uint64_t last_sequence=0, last_generation=generation.load();
+  std::vector<float> centered_iq;
   std::vector<double> fm_samples;
   if(experimental_dsp) fm_samples.reserve(MAXIMUM_BUF_LENGTH/2/rtl_dsp::decimation+1);
   while(!exitflag) {
@@ -694,14 +695,16 @@ static void *demod_thread_fn(void *arg)
     memcpy(d->lowpassed,block.iq.data(),block.iq.size()*sizeof(int16_t));
     d->lp_len=static_cast<int>(block.iq.size());
     if(experimental_dsp) {
+      centered_iq.resize(block.iq.size());
+      rtl_dsp::center_rotated_iq(block.iq.data(),centered_iq.data(),block.iq.size());
       if(experimental_afc) {
-        spectrum.observe(block.iq.data(),block.iq.size());
+        spectrum.observe(centered_iq.data(),centered_iq.size());
         update_experimental_afc();
       }
       fm_samples.clear();
       for(int i=0;i<d->lp_len;i+=2) {
         double sample;
-        if(experimental_rx.push(d->lowpassed[i],d->lowpassed[i+1],sample))
+        if(experimental_rx.push(centered_iq[i],centered_iq[i+1],sample))
           fm_samples.push_back(sample);
       }
       d->result_len=static_cast<int>(fm_samples.size());

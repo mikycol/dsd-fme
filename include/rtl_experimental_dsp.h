@@ -9,6 +9,12 @@
 #include <limits>
 
 namespace rtl_dsp {
+// The shared USB callback stores rotated bytes minus 127 for legacy DSP.
+// Finish centering at 127.5 in float, preserving gain and real DC carriers.
+inline void center_rotated_iq(const int16_t *raw, float *out, std::size_t count) {
+  for(std::size_t i=0;i<count;++i) out[i]=raw[i]-0.5f;
+}
+
 constexpr double pi = 3.14159265358979323846;
 constexpr int input_rate = 1008000;
 constexpr int output_rate = 48000;

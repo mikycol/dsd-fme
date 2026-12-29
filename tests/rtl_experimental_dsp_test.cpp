@@ -7,7 +7,58 @@
 #include <cstdio>
 #include <vector>
 
+// Reproduce the callback's byte-minus-127 representation, including
+// the half-count bias that used to pass the AFC gates on quiet channels.
+static void test_rotated_iq() {
+  using namespace rtl_dsp;
+  const std::size_t n=SpectrumDiagnostics::bins;
+  std::vector<int16_t> raw(2*n);
+  std::vector<float> iq(2*n);
+  AfcConfig cfg;
+  cfg.min_snr_db=4;
+  for(int hz : {0,2700,7200,7500}) {
+    SpectrumDiagnostics spec;
+    AfcControl control;
+    Receiver rx;
+    rx.configure(12500);
+    control.reset(rx,hz ? hz : 7200);
+    uint32_t seed=12345;
+    for(int pass=0;pass<4;++pass) {
+      for(int block=0;block<8;++block) {
+        for(std::size_t j=0;j<2*n;++j) {
+          seed=1664525u*seed+1013904223u;
+          // Four equally likely values centered on 0.5 after conversion.
+          raw[j]=int(seed>>30)-1;
+          if(hz) {
+            const double a=2*pi*hz*(j/2)/input_rate;
+            raw[j]+=int(std::round(32*(j%2 ? std::sin(a) : std::cos(a))));
+          }
+        }
+        center_rotated_iq(raw.data(),iq.data(),iq.size());
+        assert(spec.observe(iq.data(),iq.size()));
+      }
+      const auto m=spec.take_center_estimate(input_rate,cfg);
+      control.update(m);
+      if(!hz) {
+        assert(!m.accepted && control.correction()==7200);
+      } else {
+        assert(m.accepted && std::abs(m.hz-hz)<50);
+        rx.set_frequency_correction(control.correction());
+      }
+    }
+    if(hz) {
+      double sum=0, sample=0;
+      int count=0;
+      for(std::size_t j=0;j<n;++j)
+        if(rx.push(iq[2*j],iq[2*j+1],sample) && ++count>200) sum+=sample;
+      assert(count>200 && std::abs(sum/(count-200)*output_rate/131072.0)<50);
+    }
+    std::printf("Rotated IQ: input %d Hz (0=noise), AFC %.1f Hz\n",hz,control.correction());
+  }
+}
+
 int main() {
+  test_rotated_iq();
   using namespace rtl_dsp;
   for (int width : {12000,12500,16000,24000}) {
     for (int freq : {-1944,-648,648,1944}) {

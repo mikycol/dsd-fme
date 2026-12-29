@@ -79,7 +79,8 @@ public:
     }
   }
   void reset() { power.fill(0); windows=0; }
-  bool observe(const int16_t *iq,std::size_t components) {
+  template<typename Sample>
+  bool observe(const Sample *iq,std::size_t components) {
     if(components<2*bins) return false;
     for(std::size_t i=0;i<bins;++i)
       fft[i]=std::complex<double>(iq[2*i],iq[2*i+1])*hann[i];
